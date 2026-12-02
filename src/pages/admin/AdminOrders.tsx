@@ -125,11 +125,13 @@ export default function AdminOrders() {
         shipping_is_billing:   true,
         order_items: (selected.items ?? []).map((item: OrderItem) => ({
           name: item.product_name, sku: item.product_sku ?? 'SKU-001',
-          units: item.quantity, selling_price: item.price,
-          discount: '', tax: '', hsn: '',
+          units: item.quantity, selling_price: Number((((Number(item.price || 0) * Math.max(1, Number(item.quantity || 1))) / (Number(selected.subtotal || 1) || 1)) * Math.max(0, Number(selected.total || selected.subtotal || 0) - (Number(selected.shipping || 0) + Number((selected as any).handling_fee || 0)) + Number(selected.discount || 0)) / Math.max(1, Number(item.quantity || 1))).toFixed(2)),
+          discount: '', tax: '18', hsn: '8509',
         })),
         payment_method: selected.payment_method === 'cod' ? 'COD' : 'Prepaid',
-        sub_total: selected.subtotal,
+        shipping_charges: Number(selected.shipping || 0) + Number((selected as any).handling_fee || 0),
+        total_discount: Number(selected.discount || 0),
+        sub_total: Math.max(0, Number(selected.total || selected.subtotal || 0) - (Number(selected.shipping || 0) + Number((selected as any).handling_fee || 0)) + Number(selected.discount || 0)),
         length: 20, breadth: 15, height: 10, weight: 0.5,
       };
       const res    = await fetch('/api/shiprocket', {
