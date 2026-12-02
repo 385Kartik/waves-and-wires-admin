@@ -138,7 +138,15 @@ export default function AdminOrders() {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body:   JSON.stringify({ action: 'create_order', payload }),
       });
-      const srData = await res.json();
+      let srData = await res.json();
+      const errText = String(srData?.message ?? srData?.error ?? '').toLowerCase();
+      if (!srData.order_id && (errText.includes('already') || errText.includes('duplicate') || errText.includes('exists'))) {
+        const retryRes = await fetch('/api/shiprocket', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'create_order', payload: { ...payload, order_id: `${selected.order_number}-R${Date.now().toString().slice(-3)}` } }),
+        });
+        srData = await retryRes.json();
+      }
       if (srData.order_id) {
         const update = {
           shiprocket_order_id:    String(srData.order_id),
@@ -169,6 +177,15 @@ export default function AdminOrders() {
         body:   JSON.stringify({ action: 'get_order_details', payload: { shiprocket_order_id: selected.shiprocket_order_id } }),
       });
       const data = await res.json();
+      const srStatus   = String(data?.data?.status ?? data?.status ?? '').toUpperCase();
+      if (srStatus.includes('CANCEL') || Number(data?.data?.status_code) === 5) {
+        const resetUpdate = { shiprocket_order_id: null, shiprocket_shipment_id: null, awb_code: null, courier_name: null };
+        await supabase.from('orders').update(resetUpdate).eq('id', selected.id);
+        setSelected(p => p ? { ...p, ...resetUpdate } : p);
+        toast.info('Shiprocket order was cancelled — you can now re-push!');
+        load();
+        return;
+      }
       const shipment   = data?.data?.shipments?.[0];
       const awb        = shipment?.awb ?? data?.awb_code ?? null;
       const courier    = shipment?.courier?.name ?? data?.courier_name ?? null;
@@ -184,6 +201,21 @@ export default function AdminOrders() {
       }
     } catch (err: any) {
       toast.error('Sync failed: ' + err.message);
+    } finally { setSrSyncing(false); }
+  }
+
+  // ── Shiprocket: Unlink / Reset (e.g. if cancelled in Shiprocket) ──────────
+  async function unlinkShiprocket() {
+    if (!selected?.shiprocket_order_id) return;
+    setSrSyncing(true);
+    try {
+      const resetUpdate = { shiprocket_order_id: null, shiprocket_shipment_id: null, awb_code: null, courier_name: null };
+      await supabase.from('orders').update(resetUpdate).eq('id', selected.id);
+      setSelected(p => p ? { ...p, ...resetUpdate } : p);
+      toast.success('Shiprocket link cleared — ready to re-push!');
+      load();
+    } catch (err: any) {
+      toast.error('Reset failed: ' + err.message);
     } finally { setSrSyncing(false); }
   }
 
@@ -484,6 +516,10 @@ export default function AdminOrders() {
                   ) : !selected.awb_code ? (
                     <div className="space-y-3">
                       <div className="flex items-center gap-2"><AlertCircle className="h-4 w-4 text-amber-500 shrink-0" /><p className="text-xs text-zinc-600">Pushed. Awaiting courier assignment.</p></div>
+                      <button onClick={unlinkShiprocket} disabled={srSyncing}
+                        className="w-full border border-red-200 bg-red-50/70 text-red-700 py-2 rounded-xl text-xs font-semibold flex justify-center items-center gap-2 hover:bg-red-100 disabled:opacity-50 transition-all">
+                        <RotateCcw className="h-3.5 w-3.5" /> Cancelled in Shiprocket? Reset &amp; Re-Push
+                      </button>
                       <button onClick={syncFromShiprocket} disabled={srSyncing}
                         className="w-full border border-zinc-300 text-zinc-700 py-2 rounded-xl text-sm font-semibold flex justify-center items-center gap-2 hover:bg-zinc-50 disabled:opacity-50 transition-all">
                         {srSyncing ? <><span className="h-3.5 w-3.5 rounded-full border-2 border-zinc-300 border-t-zinc-700 animate-spin" />Syncing…</> : <><RefreshCw className="h-3.5 w-3.5" /> Sync AWB</>}
