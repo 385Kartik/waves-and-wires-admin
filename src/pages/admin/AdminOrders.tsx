@@ -177,16 +177,17 @@ export default function AdminOrders() {
         body:   JSON.stringify({ action: 'get_order_details', payload: { shiprocket_order_id: selected.shiprocket_order_id } }),
       });
       const data = await res.json();
-      const srStatus   = String(data?.data?.status ?? data?.status ?? '').toUpperCase();
-      if (srStatus.includes('CANCEL') || Number(data?.data?.status_code) === 5) {
+      const srOrder    = data?.data?.data ?? data?.data ?? data;
+      const srStatus   = String(srOrder?.status ?? '').toUpperCase();
+      if (srStatus.includes('CANCEL') || Number(srOrder?.status_code) === 5) {
         const resetUpdate = { shiprocket_order_id: null, shiprocket_shipment_id: null, awb_code: null, courier_name: null };
-        await supabase.from('orders').update(resetUpdate).eq('id', selected.id);
+        await orderService.updateOrder(selected.id, resetUpdate);
         setSelected(p => p ? { ...p, ...resetUpdate } : p);
         toast.info('Shiprocket order was cancelled — you can now re-push!');
         load();
         return;
       }
-      const shipment   = data?.data?.shipments?.[0];
+      const shipment   = srOrder?.shipments?.[0] ?? data?.data?.shipments?.[0];
       const awb        = shipment?.awb ?? data?.awb_code ?? null;
       const courier    = shipment?.courier?.name ?? data?.courier_name ?? null;
       const shipmentId = shipment?.id ? String(shipment.id) : null;
@@ -210,7 +211,7 @@ export default function AdminOrders() {
     setSrSyncing(true);
     try {
       const resetUpdate = { shiprocket_order_id: null, shiprocket_shipment_id: null, awb_code: null, courier_name: null };
-      await supabase.from('orders').update(resetUpdate).eq('id', selected.id);
+      await orderService.updateOrder(selected.id, resetUpdate);
       setSelected(p => p ? { ...p, ...resetUpdate } : p);
       toast.success('Shiprocket link cleared — ready to re-push!');
       load();
