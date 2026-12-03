@@ -132,7 +132,7 @@ export default function AdminOrders() {
         shipping_charges: Number(selected.shipping || 0) + Number((selected as any).handling_fee || 0),
         total_discount: Number(selected.discount || 0),
         sub_total: Math.max(0, Number(selected.total || selected.subtotal || 0) - (Number(selected.shipping || 0) + Number((selected as any).handling_fee || 0)) + Number(selected.discount || 0)),
-        length: 20, breadth: 15, height: 10, weight: 0.5,
+        length: 20, breadth: 15, height: 10, weight: 2,
       };
       const res    = await fetch('/api/shiprocket', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
