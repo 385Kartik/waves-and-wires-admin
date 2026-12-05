@@ -173,9 +173,10 @@ export default function AdminDeliveryChallans() {
   useEffect(() => {
     async function loadCatalogs() {
       try {
-        const [prodRes, ordRes]: any = await Promise.all([
+        const [prodRes, ordRes, venRes]: any = await Promise.all([
           apiClient.get('/products').catch(() => ({ data: [] })),
           apiClient.get('/orders?limit=100').catch(() => ({ data: [] })),
+          apiClient.get('/vendors').catch(() => ({ data: [] })),
         ]);
         const prodList = Array.isArray(prodRes?.data) ? prodRes.data : [];
         setProducts(
@@ -204,6 +205,27 @@ export default function AdminDeliveryChallans() {
               address: addr,
             });
           }
+        });
+        const vendorList = Array.isArray(venRes?.data) ? venRes.data : [];
+        vendorList.forEach((v: any) => {
+          const displayName = v.business_name ? `${v.business_name} (${v.vendor_name})` : v.vendor_name;
+          if (!displayName) return;
+          const key = `vendor|${v._id || displayName.toLowerCase()}`;
+          custMap.set(key, {
+            id: v._id,
+            name: displayName,
+            phone: v.phone || '',
+            email: v.email || '',
+            gstin: v.gstin || '',
+            address: {
+              address_line_1: v.address?.address_line_1 || '',
+              address_line_2: v.address?.address_line_2 || '',
+              city: v.address?.city || '',
+              state: v.address?.state || '',
+              postal_code: v.address?.pincode || '',
+              country: v.address?.country || 'India',
+            },
+          });
         });
         setCustomers(Array.from(custMap.values()));
       } catch {}

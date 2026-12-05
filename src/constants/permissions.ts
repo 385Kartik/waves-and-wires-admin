@@ -21,6 +21,8 @@ export const ALL_PERMISSIONS: PermissionItem[] = [
   { id: 'orders:edit', label: 'Manage & Update Orders', group: 'Orders', description: 'Update order statuses, sync with Shiprocket courier, and verify PhonePe payments' },
   { id: 'challans:view', label: 'View Delivery Challans', group: 'Orders', description: 'View and print GST delivery challans' },
   { id: 'challans:edit', label: 'Create & Edit Delivery Challans', group: 'Orders', description: 'Create, update, attach files, and delete delivery challans' },
+  { id: 'vendors:view', label: 'View Vendors & Suppliers', group: 'Orders', description: 'View vendor profiles, GSTIN, addresses, and bank account details' },
+  { id: 'vendors:edit', label: 'Manage Vendors & Suppliers', group: 'Orders', description: 'Add, edit, activate/deactivate, and delete vendor records' },
 
   // ── CRM & Leads ──
   { id: 'crm:view', label: 'View CRM & Leads', group: 'CRM & Leads', description: 'View leads captured from WhatsApp, Cart additions, and signups' },
@@ -99,7 +101,7 @@ export const ROLE_PRESETS: Record<string, { label: string; badge: string; descri
     description: 'Full operational control over orders, leads, products, inventory, coupons, and customer inquiries',
     permissions: [
       'dashboard:view',
-      'orders:view', 'orders:edit', 'challans:view', 'challans:edit',
+      'orders:view', 'orders:edit', 'challans:view', 'challans:edit', 'vendors:view', 'vendors:edit',
       'crm:view', 'crm:edit', 'crm:assign', 'crm:round_robin',
       'products:view', 'products:edit',
       'categories:view', 'categories:edit',
@@ -130,7 +132,7 @@ export const ROLE_PRESETS: Record<string, { label: string; badge: string; descri
     badge: '🔧 Operations',
     description: 'Handles order processing, packing, Shiprocket tracking, inventory management, and refunds',
     permissions: [
-      'orders:view', 'orders:edit', 'challans:view', 'challans:edit',
+      'orders:view', 'orders:edit', 'challans:view', 'challans:edit', 'vendors:view', 'vendors:edit',
       'inventory:view', 'inventory:edit',
       'products:view',
       'categories:view',
