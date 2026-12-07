@@ -39,18 +39,6 @@ interface VendorOption {
   phone: string;
 }
 
-const MATERIAL_CATEGORIES = [
-  'Motors & Electrical',
-  'Stainless Steel / Blades',
-  'ABS Body / Plastics',
-  'Vacuum Suction Base',
-  'Wire / Cord & Plug',
-  'Packaging & Boxes',
-  'Fasteners / Hardware',
-  'Raw Material',
-  'Other',
-];
-
 const UNITS = ['pcs', 'kg', 'box', 'set', 'mtr', 'ltr', 'roll'];
 
 const formatINR = (val: number) =>
@@ -72,7 +60,6 @@ export default function AdminRawMaterials() {
   const [loading, setLoading] = useState(true);
   const [searchQuery, setSearchQuery] = useState('');
   const [vendorFilter, setVendorFilter] = useState('all');
-  const [categoryFilter, setCategoryFilter] = useState('all');
 
   // Add / Edit Material Modal
   const [modalOpen, setModalOpen] = useState(false);
@@ -117,7 +104,6 @@ export default function AdminRawMaterials() {
       const params: any = {};
       if (searchQuery.trim()) params.search = searchQuery.trim();
       if (vendorFilter !== 'all') params.vendor_id = vendorFilter;
-      if (categoryFilter !== 'all') params.category = categoryFilter;
 
       const res: any = await apiClient.get('/raw-materials', { params });
       setMaterials(Array.isArray(res?.data) ? res.data : []);
@@ -127,7 +113,7 @@ export default function AdminRawMaterials() {
     } finally {
       setLoading(false);
     }
-  }, [searchQuery, vendorFilter, categoryFilter]);
+  }, [searchQuery, vendorFilter]);
 
   const fetchLogs = useCallback(async () => {
     try {
@@ -455,18 +441,6 @@ export default function AdminRawMaterials() {
             ))}
           </select>
 
-          {activeTab === 'catalog' && (
-            <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="px-3 py-2 rounded-2xl bg-white border border-zinc-200 text-xs font-bold text-zinc-700"
-            >
-              <option value="all">All Categories</option>
-              {MATERIAL_CATEGORIES.map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-          )}
         </div>
       </div>
 
@@ -522,7 +496,7 @@ export default function AdminRawMaterials() {
                             </span>
                           </div>
                           <p className="text-[11px] text-zinc-500 mt-0.5">
-                            {m.category} · HSN: {m.hsn_code}
+                            HSN: {m.hsn_code}
                             {m.last_bill_no ? ` · Bill #${m.last_bill_no}` : ''}
                           </p>
                         </td>
@@ -724,42 +698,28 @@ export default function AdminRawMaterials() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div className="sm:col-span-2">
-                  <label className="block font-bold text-zinc-700 mb-1">Kis Vendor Se Aaya? (Select Vendor)</label>
-                  <select
-                    value={form.vendor_id}
-                    onChange={(e) => {
-                      const v = vendors.find((x) => x._id === e.target.value);
-                      setForm((p) => ({
-                        ...p,
-                        vendor_id: e.target.value,
-                        vendor_name: v?.vendor_name || '',
-                        vendor_business_name: v?.business_name || '',
-                      }));
-                    }}
-                    className="w-full h-9 px-3 rounded-xl border border-zinc-300 bg-white"
-                  >
-                    <option value="">-- Select Vendor --</option>
-                    {vendors.map((v) => (
-                      <option key={v._id} value={v._id}>
-                        {v.business_name ? `${v.business_name} (${v.vendor_name})` : v.vendor_name} — {v.phone}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-bold text-zinc-700 mb-1">Category</label>
-                  <select
-                    value={form.category}
-                    onChange={(e) => setForm((p) => ({ ...p, category: e.target.value }))}
-                    className="w-full h-9 px-3 rounded-xl border border-zinc-300 bg-white"
-                  >
-                    {MATERIAL_CATEGORIES.map((c) => (
-                      <option key={c} value={c}>{c}</option>
-                    ))}
-                  </select>
-                </div>
+              <div>
+                <label className="block font-bold text-zinc-700 mb-1">Kis Vendor Se Aaya? (Select Vendor)</label>
+                <select
+                  value={form.vendor_id}
+                  onChange={(e) => {
+                    const v = vendors.find((x) => x._id === e.target.value);
+                    setForm((p) => ({
+                      ...p,
+                      vendor_id: e.target.value,
+                      vendor_name: v?.vendor_name || '',
+                      vendor_business_name: v?.business_name || '',
+                    }));
+                  }}
+                  className="w-full h-9 px-3 rounded-xl border border-zinc-300 bg-white"
+                >
+                  <option value="">-- Select Vendor --</option>
+                  {vendors.map((v) => (
+                    <option key={v._id} value={v._id}>
+                      {v.business_name ? `${v.business_name} (${v.vendor_name})` : v.vendor_name} — {v.phone}
+                    </option>
+                  ))}
+                </select>
               </div>
 
               {!form.vendor_id && (
