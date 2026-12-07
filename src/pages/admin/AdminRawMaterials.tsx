@@ -335,7 +335,7 @@ export default function AdminRawMaterials() {
       <div className="bg-white rounded-3xl p-6 border border-zinc-200/80 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-3">
-            <h1 className="text-2xl font-black text-zinc-900 tracking-tight">Raw Materials (Maal) &amp; Purchases</h1>
+            <h1 className="text-2xl font-black text-zinc-900 tracking-tight">Raw Materials &amp; Purchases</h1>
             <span className="text-xs px-2.5 py-1 rounded-full font-bold bg-amber-50 text-amber-800 border border-amber-200">
               {summary.total_materials} Items
             </span>
@@ -365,7 +365,7 @@ export default function AdminRawMaterials() {
             onClick={openAddModal}
             className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-xs font-bold bg-amber-500 hover:bg-amber-400 text-black shadow-sm"
           >
-            <Plus className="h-4 w-4" /> Add Maal / Purchase
+            <Plus className="h-4 w-4" /> Add Material / Purchase
           </button>
         </div>
       </div>
@@ -373,7 +373,7 @@ export default function AdminRawMaterials() {
       {/* KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white rounded-2xl p-4 border border-zinc-200/80 shadow-xs">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Total Maal Items</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Total Material Items</p>
           <p className="text-2xl font-black text-zinc-900 mt-1">{summary.total_materials}</p>
           {summary.low_stock_count > 0 && (
             <p className="text-[11px] text-amber-600 font-semibold mt-1 flex items-center gap-1">
@@ -382,7 +382,7 @@ export default function AdminRawMaterials() {
           )}
         </div>
         <div className="bg-white rounded-2xl p-4 border border-red-200/70 shadow-xs">
-          <p className="text-[11px] font-bold uppercase tracking-wider text-red-600">Total Maal Spend (Purchased)</p>
+          <p className="text-[11px] font-bold uppercase tracking-wider text-red-600">Total Material Spend (Purchased)</p>
           <p className="text-2xl font-black text-red-700 mt-1 font-mono">{formatINR(summary.total_purchased_amount)}</p>
           <p className="text-[11px] text-zinc-400 mt-1">Subtracted from Dashboard Revenue</p>
         </div>
@@ -408,7 +408,7 @@ export default function AdminRawMaterials() {
               activeTab === 'catalog' ? 'bg-white text-zinc-900 shadow-sm' : 'text-zinc-600 hover:text-zinc-900'
             }`}
           >
-            <Layers className="h-3.5 w-3.5 text-amber-500" /> Maal / Stock Catalog ({materials.length})
+            <Layers className="h-3.5 w-3.5 text-amber-500" /> Materials / Stock Catalog ({materials.length})
           </button>
           <button
             type="button"
@@ -483,7 +483,7 @@ export default function AdminRawMaterials() {
               <div className="bg-zinc-100 p-4 rounded-full w-14 h-14 mx-auto flex items-center justify-center text-zinc-400">
                 <Layers className="h-7 w-7" />
               </div>
-              <p className="text-sm font-bold text-zinc-800">No Raw Materials (Maal) Added Yet</p>
+              <p className="text-sm font-bold text-zinc-800">No Raw Materials Added Yet</p>
               <p className="text-xs text-zinc-500 max-w-md mx-auto">
                 Add motors, blades, packaging boxes, or any component bought from a vendor. They will also show up inside Delivery Challans!
               </p>
@@ -492,7 +492,7 @@ export default function AdminRawMaterials() {
                 onClick={openAddModal}
                 className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black text-xs font-bold"
               >
-                <Plus className="h-4 w-4" /> Add First Maal
+                <Plus className="h-4 w-4" /> Add First Material
               </button>
             </div>
           ) : (
@@ -500,7 +500,7 @@ export default function AdminRawMaterials() {
               <table className="w-full text-left border-collapse">
                 <thead>
                   <tr className="bg-zinc-50 border-b border-zinc-200 text-[11px] font-bold text-zinc-600 uppercase tracking-wider">
-                    <th className="py-3.5 px-4">Maal / Item</th>
+                    <th className="py-3.5 px-4">Material / Item</th>
                     <th className="py-3.5 px-4">Vendor</th>
                     <th className="py-3.5 px-4">Rate &amp; GST</th>
                     <th className="py-3.5 px-4">In Stock</th>
@@ -691,7 +691,7 @@ export default function AdminRawMaterials() {
             <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100 bg-zinc-50/70">
               <div>
                 <h2 className="text-base font-black text-zinc-900">
-                  {editingId ? `Edit Raw Material — ${form.material_code}` : 'Add New Maal / Raw Material Purchase'}
+                  {editingId ? `Edit Raw Material — ${form.material_code}` : 'Add New Raw Material / Purchase'}
                 </h2>
                 <p className="text-[11px] text-zinc-500">Vendor se aaya hua saaman, quantity, rate aur GST add karo</p>
               </div>
@@ -712,7 +712,7 @@ export default function AdminRawMaterials() {
                 </div>
                 <div className="sm:col-span-2">
                   <label className="block font-bold text-zinc-700 mb-1">
-                    Maal / Material Name <span className="text-red-500">*</span>
+                    Material Name <span className="text-red-500">*</span>
                   </label>
                   <input
                     required

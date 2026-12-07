@@ -195,7 +195,7 @@ export default function AdminDeliveryChallans() {
             kind: 'material' as const,
             hsn_code: m.hsn_code || '8509',
             tax_rate: Number(m.gst_rate ?? 18),
-            subtitle: `Maal${m.vendor_business_name || m.vendor_name ? ` · ${m.vendor_business_name || m.vendor_name}` : ''} (${m.stock_qty ?? 0} ${m.unit || 'pcs'})`,
+            subtitle: `Raw Material${m.vendor_business_name || m.vendor_name ? ` · ${m.vendor_business_name || m.vendor_name}` : ''} (${m.stock_qty ?? 0} ${m.unit || 'pcs'})`,
           })),
           ...prodList.map((p: any) => ({
             id: p._id || p.id,

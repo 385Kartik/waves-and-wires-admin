@@ -125,7 +125,7 @@ export default function AdminDashboard() {
             <Layers className="h-5 w-5" />
           </div>
           <div>
-            <p className="text-sm font-bold text-zinc-900">Net Revenue Breakdown (Revenue − Maal Cost)</p>
+            <p className="text-sm font-bold text-zinc-900">Net Revenue Breakdown (Revenue − Material Cost)</p>
             <p className="text-xs text-zinc-500 mt-0.5">
               {stats?.total_materials_count ?? 0} raw material items tracked · Used stock value: <strong className="text-zinc-700">{INR(stats?.total_material_used ?? 0)}</strong>
             </p>
@@ -139,7 +139,7 @@ export default function AdminDashboard() {
           </div>
           <span className="text-zinc-300 font-black text-lg">−</span>
           <div>
-            <p className="text-[10px] font-bold uppercase tracking-wider text-red-500">Maal Cost (Purchased)</p>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-red-500">Material Cost (Purchased)</p>
             <p className="text-base font-black text-red-600 font-mono">{INR(stats?.total_material_cost ?? 0)}</p>
           </div>
           <span className="text-zinc-300 font-black text-lg">=</span>
@@ -154,7 +154,7 @@ export default function AdminDashboard() {
             onClick={() => navigate('/dashboard/raw-materials')}
             className="text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-3 py-2 rounded-xl transition-colors"
           >
-            Manage Maal →
+            Manage Materials →
           </button>
         </div>
       </div>
