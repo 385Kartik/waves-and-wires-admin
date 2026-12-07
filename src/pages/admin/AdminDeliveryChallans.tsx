@@ -10,6 +10,7 @@ import { apiClient } from '@/api/client';
 interface ChallanItem {
   id: string;
   product_id?: string;
+  material_id?: string;
   item_name: string;
   description?: string;
   sku?: string;
@@ -49,6 +50,10 @@ interface ProductOption {
   name: string;
   sku?: string;
   price: number;
+  kind?: 'product' | 'material';
+  hsn_code?: string;
+  tax_rate?: number;
+  subtitle?: string;
 }
 
 const CHALLAN_TYPES = [
@@ -173,20 +178,36 @@ export default function AdminDeliveryChallans() {
   useEffect(() => {
     async function loadCatalogs() {
       try {
-        const [prodRes, ordRes, venRes]: any = await Promise.all([
+        const [prodRes, ordRes, venRes, matRes]: any = await Promise.all([
           apiClient.get('/products').catch(() => ({ data: [] })),
           apiClient.get('/orders?limit=100').catch(() => ({ data: [] })),
           apiClient.get('/vendors').catch(() => ({ data: [] })),
+          apiClient.get('/raw-materials').catch(() => ({ data: [] })),
         ]);
         const prodList = Array.isArray(prodRes?.data) ? prodRes.data : [];
-        setProducts(
-          prodList.map((p: any) => ({
+        const matList = Array.isArray(matRes?.data) ? matRes.data : [];
+        setProducts([
+          ...matList.map((m: any) => ({
+            id: m._id || m.id,
+            name: m.name,
+            sku: m.material_code || m.sku || 'RM',
+            price: Number(m.unit_price || 0),
+            kind: 'material' as const,
+            hsn_code: m.hsn_code || '8509',
+            tax_rate: Number(m.gst_rate ?? 18),
+            subtitle: `Maal${m.vendor_business_name || m.vendor_name ? ` · ${m.vendor_business_name || m.vendor_name}` : ''} (${m.stock_qty ?? 0} ${m.unit || 'pcs'})`,
+          })),
+          ...prodList.map((p: any) => ({
             id: p._id || p.id,
             name: p.name,
             sku: p.sku || 'WW-CS-001',
             price: Number(p.price || 2300),
-          }))
-        );
+            kind: 'product' as const,
+            hsn_code: '8509',
+            tax_rate: 18,
+            subtitle: `Product · SKU: ${p.sku || 'WW-CS-001'}`,
+          })),
+        ]);
 
         const custMap = new Map<string, CustomerOption>();
         const ordersList = Array.isArray(ordRes?.data) ? ordRes.data : [];
@@ -311,6 +332,7 @@ export default function AdminDeliveryChallans() {
         ? dc.items.map((it: any) => ({
             id: Math.random().toString(36).slice(2, 10),
             product_id: it.product_id,
+            material_id: it.material_id,
             item_name: it.item_name || '',
             description: it.description || '',
             sku: it.sku || '',
@@ -369,11 +391,13 @@ export default function AdminDeliveryChallans() {
 
   const selectProductForRow = (rowId: string, prod: ProductOption) => {
     updateRow(rowId, {
-      product_id: prod.id,
+      product_id: prod.kind === 'material' ? undefined : prod.id,
+      material_id: prod.kind === 'material' ? prod.id : undefined,
       item_name: prod.name,
       sku: prod.sku || 'WW-CS-001',
       rate: prod.price,
-      hsn_code: '8509',
+      hsn_code: prod.hsn_code || '8509',
+      tax_rate: prod.tax_rate ?? 18,
     });
     setActiveProductRowId(null);
   };
@@ -386,15 +410,16 @@ export default function AdminDeliveryChallans() {
     }
     const newRows: ChallanItem[] = picked.map((p) => ({
       id: Math.random().toString(36).slice(2, 10),
-      product_id: p.id,
+      product_id: p.kind === 'material' ? undefined : p.id,
+      material_id: p.kind === 'material' ? p.id : undefined,
       item_name: p.name,
       description: '',
       sku: p.sku || 'WW-CS-001',
-      hsn_code: '8509',
+      hsn_code: p.hsn_code || '8509',
       quantity: 1,
       rate: p.price,
-      tax_rate: 18,
-      tax_amount: Number((p.price * 0.18).toFixed(2)),
+      tax_rate: p.tax_rate ?? 18,
+      tax_amount: Number(((p.price * (p.tax_rate ?? 18)) / 100).toFixed(2)),
       amount: p.price,
     }));
     setItems((prev) => {
@@ -894,7 +919,7 @@ export default function AdminDeliveryChallans() {
                                     >
                                       <div>
                                         <p className="text-xs font-bold text-zinc-800">{prod.name}</p>
-                                        <p className="text-[10px] text-zinc-400">SKU: {prod.sku}</p>
+                                        <p className="text-[10px] text-zinc-400">{prod.subtitle || `SKU: ${prod.sku}`}</p>
                                       </div>
                                       <span className="text-xs font-bold text-amber-700">{formatINR(prod.price)}</span>
                                     </button>
@@ -1176,7 +1201,7 @@ export default function AdminDeliveryChallans() {
                           />
                           <div>
                             <p className="text-xs font-bold text-zinc-900">{p.name}</p>
-                            <p className="text-[11px] text-zinc-500">SKU: {p.sku}</p>
+                            <p className="text-[11px] text-zinc-500">{p.subtitle || `SKU: ${p.sku}`}</p>
                           </div>
                         </div>
                         <span className="text-xs font-bold text-zinc-800">{formatINR(p.price)}</span>

@@ -23,6 +23,8 @@ export const ALL_PERMISSIONS: PermissionItem[] = [
   { id: 'challans:edit', label: 'Create & Edit Delivery Challans', group: 'Orders', description: 'Create, update, attach files, and delete delivery challans' },
   { id: 'vendors:view', label: 'View Vendors & Suppliers', group: 'Orders', description: 'View vendor profiles, GSTIN, addresses, and bank account details' },
   { id: 'vendors:edit', label: 'Manage Vendors & Suppliers', group: 'Orders', description: 'Add, edit, activate/deactivate, and delete vendor records' },
+  { id: 'raw_materials:view', label: 'View Raw Materials (Maal)', group: 'Orders', description: 'View raw materials purchased from vendors, stock, and purchase history' },
+  { id: 'raw_materials:edit', label: 'Manage Raw Materials & Purchases', group: 'Orders', description: 'Add raw materials, record vendor purchases, and log production usage' },
 
   // ── CRM & Leads ──
   { id: 'crm:view', label: 'View CRM & Leads', group: 'CRM & Leads', description: 'View leads captured from WhatsApp, Cart additions, and signups' },
@@ -101,7 +103,7 @@ export const ROLE_PRESETS: Record<string, { label: string; badge: string; descri
     description: 'Full operational control over orders, leads, products, inventory, coupons, and customer inquiries',
     permissions: [
       'dashboard:view',
-      'orders:view', 'orders:edit', 'challans:view', 'challans:edit', 'vendors:view', 'vendors:edit',
+      'orders:view', 'orders:edit', 'challans:view', 'challans:edit', 'vendors:view', 'vendors:edit', 'raw_materials:view', 'raw_materials:edit',
       'crm:view', 'crm:edit', 'crm:assign', 'crm:round_robin',
       'products:view', 'products:edit',
       'categories:view', 'categories:edit',
@@ -132,7 +134,7 @@ export const ROLE_PRESETS: Record<string, { label: string; badge: string; descri
     badge: '🔧 Operations',
     description: 'Handles order processing, packing, Shiprocket tracking, inventory management, and refunds',
     permissions: [
-      'orders:view', 'orders:edit', 'challans:view', 'challans:edit', 'vendors:view', 'vendors:edit',
+      'orders:view', 'orders:edit', 'challans:view', 'challans:edit', 'vendors:view', 'vendors:edit', 'raw_materials:view', 'raw_materials:edit',
       'inventory:view', 'inventory:edit',
       'products:view',
       'categories:view',

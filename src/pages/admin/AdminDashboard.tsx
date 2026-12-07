@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { TrendingUp, ShoppingCart, Users, Package, ArrowUp, ArrowDown, AlertTriangle } from 'lucide-react';
+import { TrendingUp, ShoppingCart, Users, Package, ArrowUp, ArrowDown, AlertTriangle, Layers } from 'lucide-react';
 import { AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from 'recharts';
 import { format } from 'date-fns';
 import { adminService } from '@/services/admin.service';
 import { orderService } from '@/services/order.service';
 
-interface Stats { total_orders:number; pending_orders:number; total_revenue:number; today_revenue:number; total_customers:number; new_customers_30d:number; active_products:number; low_stock_count:number; pending_refunds:number; unread_messages:number; }
+interface Stats { total_orders:number; pending_orders:number; total_revenue:number; today_revenue:number; total_material_cost?:number; total_material_used?:number; total_materials_count?:number; net_revenue?:number; total_customers:number; new_customers_30d:number; active_products:number; low_stock_count:number; pending_refunds:number; unread_messages:number; }
 interface Order { id:string; order_number:string; status:string; total:number; created_at:string; customer_name?:string; }
 interface DayRev { date:string; revenue:number; order_count:number; }
 
@@ -105,10 +105,58 @@ export default function AdminDashboard() {
       )}
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
-        <StatCard label="Total Revenue"  value={INR(stats?.total_revenue ?? 0)}           sub={`${INR(stats?.today_revenue ?? 0)} today`}          icon={TrendingUp} color="bg-orange-50 text-orange-500"  trend={12}/>
+        <StatCard
+          label="Total Revenue"
+          value={INR(stats?.total_revenue ?? 0)}
+          sub={`Net: ${INR((stats?.total_revenue ?? 0) - (stats?.total_material_cost ?? 0))} · ${INR(stats?.today_revenue ?? 0)} today`}
+          icon={TrendingUp}
+          color="bg-orange-50 text-orange-500"
+          trend={12}
+        />
         <StatCard label="Total Orders"   value={(stats?.total_orders ?? 0).toString()}     sub={`${stats?.pending_orders ?? 0} pending`}            icon={ShoppingCart} color="bg-blue-50 text-blue-500"   trend={8}/>
         <StatCard label="Customers"      value={(stats?.total_customers ?? 0).toLocaleString()} sub={`+${stats?.new_customers_30d ?? 0} this month`} icon={Users}      color="bg-violet-50 text-violet-500" trend={5}/>
         <StatCard label="Products"       value={(stats?.active_products ?? 0).toString()}  sub={`${stats?.low_stock_count ?? 0} low stock`}         icon={Package}    color="bg-emerald-50 text-emerald-600" trend={-2}/>
+      </div>
+
+      {/* Revenue minus Raw Material (Maal) Cost Breakdown */}
+      <div className="bg-white rounded-2xl border border-zinc-200/80 p-5 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+        <div className="flex items-center gap-3">
+          <div className="h-11 w-11 rounded-xl bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 shrink-0">
+            <Layers className="h-5 w-5" />
+          </div>
+          <div>
+            <p className="text-sm font-bold text-zinc-900">Net Revenue Breakdown (Revenue − Maal Cost)</p>
+            <p className="text-xs text-zinc-500 mt-0.5">
+              {stats?.total_materials_count ?? 0} raw material items tracked · Used stock value: <strong className="text-zinc-700">{INR(stats?.total_material_used ?? 0)}</strong>
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-4 sm:gap-6 w-full md:w-auto justify-between md:justify-end">
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-400">Gross Revenue</p>
+            <p className="text-base font-black text-zinc-900 font-mono">{INR(stats?.total_revenue ?? 0)}</p>
+          </div>
+          <span className="text-zinc-300 font-black text-lg">−</span>
+          <div>
+            <p className="text-[10px] font-bold uppercase tracking-wider text-red-500">Maal Cost (Purchased)</p>
+            <p className="text-base font-black text-red-600 font-mono">{INR(stats?.total_material_cost ?? 0)}</p>
+          </div>
+          <span className="text-zinc-300 font-black text-lg">=</span>
+          <div className="bg-zinc-50 border border-zinc-200 px-3.5 py-2 rounded-xl">
+            <p className="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Net Revenue</p>
+            <p className={`text-lg font-black font-mono ${((stats?.total_revenue ?? 0) - (stats?.total_material_cost ?? 0)) >= 0 ? 'text-emerald-600' : 'text-red-600'}`}>
+              {INR((stats?.total_revenue ?? 0) - (stats?.total_material_cost ?? 0))}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => navigate('/dashboard/raw-materials')}
+            className="text-xs font-bold text-amber-700 bg-amber-50 hover:bg-amber-100 border border-amber-200 px-3 py-2 rounded-xl transition-colors"
+          >
+            Manage Maal →
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-1 xl:grid-cols-5 gap-5 sm:gap-6">

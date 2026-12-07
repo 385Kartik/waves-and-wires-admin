@@ -20,6 +20,7 @@ import AdminStaff      from '@/pages/admin/AdminStaff';
 import AdminInvoices   from '@/pages/admin/AdminInvoices';
 import AdminDeliveryChallans from '@/pages/admin/AdminDeliveryChallans';
 import AdminVendors          from '@/pages/admin/AdminVendors';
+import AdminRawMaterials     from '@/pages/admin/AdminRawMaterials';
 
 export default function App() {
   return (
@@ -36,6 +37,7 @@ export default function App() {
               <Route path="invoices"   element={<AdminInvoices />} />
               <Route path="delivery-challans" element={<AdminDeliveryChallans />} />
               <Route path="vendors"    element={<AdminVendors />} />
+              <Route path="raw-materials" element={<AdminRawMaterials />} />
               <Route path="leads"      element={<AdminLeads />} />
               <Route path="staff"      element={<AdminStaff />} />
               <Route path="products"   element={<AdminProducts />} />
