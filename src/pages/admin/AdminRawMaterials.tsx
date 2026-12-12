@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiClient } from '@/api/client';
+import { isMotor } from '@/lib/business';
 
 interface RawMaterial {
   _id: string;
@@ -69,7 +70,7 @@ export default function AdminRawMaterials() {
     material_code: 'RM-0001',
     name: '',
     sku: '',
-    hsn_code: '8509',
+    hsn_code: isMotor() ? '' : '8509',
     category: 'Motors & Electrical',
     vendor_id: '',
     vendor_name: '',
@@ -145,7 +146,7 @@ export default function AdminRawMaterials() {
       material_code: 'RM-0001',
       name: '',
       sku: '',
-      hsn_code: '8509',
+      hsn_code: isMotor() ? '' : '8509',
       category: 'Motors & Electrical',
       vendor_id: vendors[0]?._id || '',
       vendor_name: vendors[0]?.vendor_name || '',
@@ -174,7 +175,7 @@ export default function AdminRawMaterials() {
       material_code: m.material_code,
       name: m.name,
       sku: m.sku || '',
-      hsn_code: m.hsn_code || '8509',
+      hsn_code: m.hsn_code || (isMotor() ? '' : '8509'),
       category: m.category || 'Raw Material',
       vendor_id: m.vendor_id || '',
       vendor_name: m.vendor_name || '',

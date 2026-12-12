@@ -9,6 +9,7 @@ import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { leadService, LeadItem } from '@/services/lead.service';
 import { staffService, StaffItem, RoundRobinConfig } from '@/services/staff.service';
+import { isMotor } from '@/lib/business';
 
 const STATUS_CONFIG: Record<string, { label: string; color: string; border: string; bg: string }> = {
   new_lead:    { label: 'New Lead',    color: 'text-amber-700',   border: 'border-amber-200',   bg: 'bg-amber-50' },
@@ -69,7 +70,7 @@ export default function AdminLeads() {
     email: '',
     source: 'manual',
     quantity: 1,
-    product_name: 'Electric Coconut Scraper',
+    product_name: isMotor() ? 'Motor' : 'Electric Coconut Scraper',
     status: 'new_lead',
     notes: '',
     assigned_to: '',
@@ -204,7 +205,7 @@ export default function AdminLeads() {
         email: '',
         source: 'manual',
         quantity: 1,
-        product_name: 'Electric Coconut Scraper',
+        product_name: isMotor() ? 'Motor' : 'Electric Coconut Scraper',
         status: 'new_lead',
         notes: '',
         assigned_to: '',

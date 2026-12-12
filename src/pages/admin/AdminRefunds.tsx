@@ -3,6 +3,7 @@ import { RefreshCw, CheckCircle, XCircle, Eye, X, AlertCircle } from 'lucide-rea
 import { toast } from 'sonner';
 import { format } from 'date-fns';
 import { orderService } from '@/services/order.service';
+import { isMotor } from '@/lib/business';
 
 interface RefundRequest {
   id: string; order_id: string; reason: string; status: string;
@@ -72,7 +73,10 @@ export default function AdminRefunds() {
         .eq('id', id);
       if (rErr) throw rErr;
 
-      if (newStatus === 'completed') {
+      // For motor the server closes the order and credit note itself
+      if (isMotor()) {
+        // nothing more to do
+      } else if (newStatus === 'completed') {
         await supabase.from('orders').update({
           status: 'refunded', payment_status: 'refunded', updated_at: new Date().toISOString()
         }).eq('id', orderId);
@@ -97,7 +101,7 @@ export default function AdminRefunds() {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold text-zinc-900">Refund Requests</h1>
-          <p className="text-sm text-zinc-500">{requests.filter(r => r.status === 'pending').length} pending</p>
+          <p className="text-sm text-zinc-500">{isMotor() ? `${requests.filter(r => r.status === 'approved').length} to be refunded` : `${requests.filter(r => r.status === 'pending').length} pending`}</p>
         </div>
         <button onClick={load} className="flex items-center gap-2 text-sm font-medium text-zinc-600 bg-white border border-zinc-200 rounded-xl px-3.5 py-2 hover:bg-zinc-50 transition-all">
           <RefreshCw className="h-3.5 w-3.5"/>Refresh
@@ -139,7 +143,7 @@ export default function AdminRefunds() {
                         <span className={`text-[10px] font-bold px-2.5 py-1 rounded-full border capitalize ${SS[r.status] ?? ''}`}>{r.status}</span>
                       </td>
                       <td className="px-4 py-3.5 text-xs text-zinc-500 capitalize">
-                        {r.payment_method === 'cod' ? 'COD' : 'Online'}
+                        {isMotor() ? r.payment_method.replace('_', ' ') : r.payment_method === 'cod' ? 'COD' : 'Online'}
                       </td>
                       <td className="px-4 py-3.5 font-bold text-zinc-800 text-xs">{INR(r.total)}</td>
                       <td className="px-4 py-3.5 text-[11px] text-zinc-400">{format(new Date(r.created_at), 'dd MMM, h:mm a')}</td>
@@ -193,7 +197,7 @@ export default function AdminRefunds() {
                 <div>
                   <p className="text-[10px] text-zinc-400 font-semibold uppercase tracking-wider mb-1">Payment</p>
                   <p className="font-semibold text-zinc-900 text-sm capitalize">
-                    {selected.payment_method === 'cod' ? 'Cash on Delivery' : 'Online (Razorpay)'}
+                    {isMotor() ? selected.payment_method.replace('_', ' ') : selected.payment_method === 'cod' ? 'Cash on Delivery' : 'Online (Razorpay)'}
                   </p>
                 </div>
                 <div>
@@ -209,7 +213,7 @@ export default function AdminRefunds() {
               </div>
 
               <div>
-                <p className="text-xs font-bold text-zinc-700 uppercase tracking-wider mb-2">Customer's Reason</p>
+                <p className="text-xs font-bold text-zinc-700 uppercase tracking-wider mb-2">{isMotor() ? 'Return Reason' : "Customer's Reason"}</p>
                 <div className="bg-zinc-50 border border-zinc-200 rounded-2xl p-4 text-sm text-zinc-600 leading-relaxed">
                   {selected.reason}
                 </div>

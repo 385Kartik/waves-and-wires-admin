@@ -5,6 +5,7 @@ import {
   Tag, Settings, LogOut, Bell, Boxes, FolderOpen, ChevronRight, RefreshCw, Mail, UserCheck, BookOpen, ShieldCheck, FileText, Truck, Building2, Layers,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
+import { getBusiness, switchBusiness } from '@/lib/business';
 
 const NAV = [
   { to: '/dashboard',            label: 'Dashboard',  icon: LayoutDashboard, permission: 'dashboard:view', end: true },
@@ -20,11 +21,11 @@ const NAV = [
   { to: '/dashboard/customers',  label: 'Customers',  icon: Users, permission: 'customers:view' },
   { to: '/dashboard/analytics',  label: 'Analytics',  icon: BarChart3, permission: 'analytics:view' },
   { to: '/dashboard/inventory',  label: 'Inventory',  icon: Boxes, permission: 'inventory:view' },
-  { to: '/dashboard/coupons',    label: 'Coupons',    icon: Tag, permission: 'coupons:view' },
-  { to: '/dashboard/blogs',      label: 'Blogs & SEO',icon: BookOpen, permission: 'blogs:view' },
+  { to: '/dashboard/coupons',    label: 'Coupons',    icon: Tag, permission: 'coupons:view', scraperOnly: true },
+  { to: '/dashboard/blogs',      label: 'Blogs & SEO',icon: BookOpen, permission: 'blogs:view', scraperOnly: true },
   { to: '/dashboard/refunds',    label: 'Refunds',    icon: RefreshCw, permission: 'refunds:view' },
-  { to: '/dashboard/messages',   label: 'Messages',   icon: Mail, permission: 'messages:view' },
-  { to: '/dashboard/settings',   label: 'Settings',   icon: Settings, permission: 'settings:view' },
+  { to: '/dashboard/messages',   label: 'Messages',   icon: Mail, permission: 'messages:view', scraperOnly: true },
+  { to: '/dashboard/settings',   label: 'Settings',   icon: Settings, permission: 'settings:view', scraperOnly: true },
 ];
 
 export default function AdminLayout() {
@@ -36,6 +37,8 @@ export default function AdminLayout() {
   const [alerts,      setAlerts]      = useState({ refunds: 0, messages: 0 });
 
   const totalAlerts = alerts.refunds + alerts.messages;
+  const business = getBusiness();
+  const motor = business === 'motor';
 
   useEffect(() => {
     if (!isAdmin) return;
@@ -91,6 +94,9 @@ export default function AdminLayout() {
   const initials = (user.full_name || user.email).split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2);
   const currentPage = NAV.find(n => n.end ? location.pathname === n.to : location.pathname.startsWith(n.to));
 
+  // Website-only pages do not exist for motor
+  if (motor && (currentPage as any)?.scraperOnly) return <Navigate to="/dashboard" replace />;
+
   return (
     <div className="flex h-screen overflow-hidden" style={{ background: '#f4f3ef' }}>
       {/* Sidebar */}
@@ -105,13 +111,13 @@ export default function AdminLayout() {
           {!collapsed && (
             <div className="min-w-0">
               <p className="text-sm font-black text-zinc-900 truncate leading-tight tracking-tight">Waves &amp; Wires</p>
-              <p className="text-[9px] text-zinc-400 uppercase tracking-widest font-bold">Admin Panel</p>
+              <p className="text-[9px] text-zinc-400 uppercase tracking-widest font-bold">{motor ? 'Motor CRM' : 'Scraper CRM'}</p>
             </div>
           )}
         </div>
 
         <nav className="flex-1 overflow-y-auto py-3 px-2.5 space-y-1">
-          {NAV.filter(n => !n.permission || hasPermission(n.permission)).map(({ to, label, icon: Icon, end }) => (
+          {NAV.filter(n => (!n.permission || hasPermission(n.permission)) && !(motor && n.scraperOnly)).map(({ to, label, icon: Icon, end }) => (
             <NavLink key={to} to={to} end={end}
               className={({ isActive }) =>
                 `flex items-center gap-3 rounded-xl px-2.5 py-2.5 text-[13px] font-medium transition-all relative group ${
@@ -158,7 +164,7 @@ export default function AdminLayout() {
 
       {/* Main */}
       <div className="flex flex-1 flex-col overflow-hidden min-w-0">
-        <header className="flex items-center justify-between bg-white border-b border-zinc-200/80 px-6 h-14 shrink-0">
+        <header className={`flex items-center justify-between bg-white px-6 h-14 shrink-0 ${motor ? 'border-b-2 border-sky-500' : 'border-b border-zinc-200/80'}`}>
           <div className="flex items-center gap-2 text-sm">
             <span className="text-zinc-400 text-xs font-medium">Admin</span>
             {currentPage && (
@@ -167,6 +173,20 @@ export default function AdminLayout() {
                 <span className="font-bold text-zinc-800 text-sm">{currentPage.label}</span>
               </>
             )}
+          </div>
+
+          {/* Business switch */}
+          <div className="flex items-center gap-1 bg-zinc-100 border border-zinc-200 rounded-xl p-1">
+            {(['scraper', 'motor'] as const).map(b => (
+              <button key={b} onClick={() => switchBusiness(b)} aria-pressed={business === b}
+                className={`px-5 py-1.5 rounded-lg text-xs font-bold capitalize transition-all ${
+                  business === b
+                    ? b === 'motor' ? 'bg-sky-600 text-white shadow-sm' : 'bg-amber-500 text-black shadow-sm'
+                    : 'text-zinc-500 hover:text-zinc-900'
+                }`}>
+                {b}
+              </button>
+            ))}
           </div>
 
           <div className="flex items-center gap-2">

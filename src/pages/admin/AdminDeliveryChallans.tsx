@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiClient } from '@/api/client';
+import { isMotor } from '@/lib/business';
 
 interface ChallanItem {
   id: string;
@@ -92,7 +93,7 @@ const newEmptyRow = (): ChallanItem => ({
   item_name: '',
   description: '',
   sku: '',
-  hsn_code: '8509',
+  hsn_code: isMotor() ? '' : '8509',
   quantity: 1,
   rate: 0,
   tax_rate: 0,
@@ -193,7 +194,7 @@ export default function AdminDeliveryChallans() {
             sku: m.material_code || m.sku || 'RM',
             price: Number(m.unit_price || 0),
             kind: 'material' as const,
-            hsn_code: m.hsn_code || '8509',
+            hsn_code: m.hsn_code || (isMotor() ? '' : '8509'),
             tax_rate: Number(m.gst_rate ?? 18),
             subtitle: `Raw Material${m.vendor_business_name || m.vendor_name ? ` · ${m.vendor_business_name || m.vendor_name}` : ''} (${m.stock_qty ?? 0} ${m.unit || 'pcs'})`,
           })),
@@ -203,7 +204,7 @@ export default function AdminDeliveryChallans() {
             sku: p.sku || 'WW-CS-001',
             price: Number(p.price || 2300),
             kind: 'product' as const,
-            hsn_code: '8509',
+            hsn_code: isMotor() ? '' : '8509',
             tax_rate: 18,
             subtitle: `Product · SKU: ${p.sku || 'WW-CS-001'}`,
           })),
@@ -336,7 +337,7 @@ export default function AdminDeliveryChallans() {
             item_name: it.item_name || '',
             description: it.description || '',
             sku: it.sku || '',
-            hsn_code: it.hsn_code || '8509',
+            hsn_code: it.hsn_code || (isMotor() ? '' : '8509'),
             quantity: Number(it.quantity || 1),
             rate: Number(it.rate || 0),
             tax_rate: Number(it.tax_rate || 0),
@@ -396,7 +397,7 @@ export default function AdminDeliveryChallans() {
       item_name: prod.name,
       sku: prod.sku || 'WW-CS-001',
       rate: prod.price,
-      hsn_code: prod.hsn_code || '8509',
+      hsn_code: prod.hsn_code || (isMotor() ? '' : '8509'),
       tax_rate: prod.tax_rate ?? 18,
     });
     setActiveProductRowId(null);
@@ -415,7 +416,7 @@ export default function AdminDeliveryChallans() {
       item_name: p.name,
       description: '',
       sku: p.sku || 'WW-CS-001',
-      hsn_code: p.hsn_code || '8509',
+      hsn_code: p.hsn_code || (isMotor() ? '' : '8509'),
       quantity: 1,
       rate: p.price,
       tax_rate: p.tax_rate ?? 18,

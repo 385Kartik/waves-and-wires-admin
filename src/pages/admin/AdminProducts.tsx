@@ -3,6 +3,7 @@ import { Plus, Search, Edit2, Trash2, ChevronLeft, ChevronRight, X, ImageOff, Up
 import { toast } from 'sonner';
 import { productService } from '@/services/product.service';
 import { categoryService } from '@/services/category.service';
+import { isMotor } from '@/lib/business';
 
 interface Product {
   id:string; name:string; slug:string; description:string; short_description:string;
@@ -16,7 +17,7 @@ const INR=(n:number)=>`₹${n.toLocaleString('en-IN')}`;
 const slugify=(s:string)=>s.toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-|-$/g,'');
 const PAGE=20;
 const EMPTY={name:'',slug:'',description:'',short_description:'',price:'',compare_at_price:'',
-  imageUrls:'',category_id:'',stock:'0',sku:'',is_featured:false,is_active:true};
+  imageUrls:'',category_id:'',stock:'0',sku:'',hsn_code:'',is_featured:false,is_active:true};
 
 export default function AdminProducts() {
   const [products,setProducts]=useState<Product[]>([]);
@@ -53,7 +54,7 @@ export default function AdminProducts() {
     setForm({name:p.name,slug:p.slug,description:p.description??'',short_description:p.short_description??'',
       price:String(p.price),compare_at_price:p.compare_at_price?String(p.compare_at_price):'',
       imageUrls:(p.images??[]).join('\n'),category_id:p.category_id??'',
-      stock:String(p.stock),sku:p.sku??'',is_featured:p.is_featured,is_active:p.is_active});
+      stock:String(p.stock),sku:p.sku??'',hsn_code:(p as any).hsn_code??'',is_featured:p.is_featured,is_active:p.is_active});
     setImgTab('url');setShowForm(true);
   }
 
@@ -81,6 +82,7 @@ export default function AdminProducts() {
 
   async function save(){
     if(!form.name||!form.price){toast.error('Name and price required');return;}
+    if(isMotor()&&!form.hsn_code.trim()){toast.error('HSN code is required for the invoice');return;}
     setSaving(true);
     const images=form.imageUrls.split('\n').map(s=>s.trim()).filter(Boolean);
     const payload={
@@ -89,7 +91,7 @@ export default function AdminProducts() {
       price:parseFloat(form.price),
       compare_at_price:form.compare_at_price?parseFloat(form.compare_at_price):null,
       images,category_id:form.category_id||null,
-      stock:parseInt(form.stock)||0,sku:form.sku.trim(),
+      stock:parseInt(form.stock)||0,sku:form.sku.trim(),hsn_code:form.hsn_code.trim(),
       is_featured:form.is_featured,is_active:form.is_active,
     };
     const {error}=editing
@@ -205,7 +207,7 @@ export default function AdminProducts() {
             <div className="flex-1 p-6 space-y-4 overflow-y-auto">
 
               {/* Basic fields */}
-              {[{label:'Product Name *',key:'name',ph:'Electric Coconut Scraper'},{label:'Slug',key:'slug',ph:'auto-generated'},{label:'SKU',key:'sku',ph:'WW-001'}].map(({label,key,ph})=>(
+              {[{label:'Product Name *',key:'name',ph:isMotor()?'Motor model name':'Electric Coconut Scraper'},{label:'Slug',key:'slug',ph:'auto-generated'},{label:'SKU',key:'sku',ph:'WW-001'},...(isMotor()?[{label:'HSN Code *',key:'hsn_code',ph:'As per your GST filing'}]:[])].map(({label,key,ph})=>(
                 <div key={key}>
                   <label className="text-xs font-semibold text-zinc-500 uppercase tracking-wider mb-1.5 block">{label}</label>
                   <input value={(form as any)[key]}

@@ -7,6 +7,7 @@ import {
 import { toast } from 'sonner';
 import { apiClient } from '@/api/client';
 import { useAuth } from '@/contexts/AuthContext';
+import { isMotor, businessOf, getBusiness } from '@/lib/business';
 
 // Helper: Format INR Currency
 const formatINR = (val: number | string) => {
@@ -60,6 +61,22 @@ function InfoItem({
         )}
       </div>
     </div>
+  );
+}
+
+// Both businesses share one number series, so the other one's documents are listed too, tinted
+const isOther = (doc: any) => businessOf(doc) !== getBusiness();
+const rowClass = (doc: any) =>
+  !isOther(doc) ? 'hover:bg-zinc-50/70 transition-colors'
+    : isMotor() ? 'bg-amber-100/70 hover:bg-amber-100 transition-colors' : 'bg-sky-100/70 hover:bg-sky-100 transition-colors';
+
+function BusinessTag({ doc }: { doc: any }) {
+  if (!isOther(doc)) return null;
+  const motor = businessOf(doc) === 'motor';
+  return (
+    <span className={`inline-block mt-1 text-[10px] font-bold uppercase px-2 py-0.5 rounded-full text-white ${motor ? 'bg-sky-600' : 'bg-amber-600'}`}>
+      {motor ? 'Motor' : 'Scraper'}
+    </span>
   );
 }
 
@@ -153,7 +170,7 @@ export default function AdminInvoices() {
 
       if (type === 'invoices' || type === 'combined') {
         csvContent += 'TYPE,INVOICE_NUMBER,ORDER_NUMBER,DATE,CUSTOMER_NAME,PHONE,STATE,TAXABLE_SUBTOTAL,CGST_9%,SGST_9%,IGST_18%,TOTAL_GST,GRAND_TOTAL,PAYMENT_METHOD,PAYMENT_STATUS\n';
-        invoices.forEach((inv) => {
+        invoices.filter((inv) => !isOther(inv)).forEach((inv) => {
           const f = inv.financials || {};
           const addr = inv.billing_address || {};
           const dateStr = inv.created_at ? new Date(inv.created_at).toISOString().split('T')[0] : '';
@@ -182,7 +199,7 @@ export default function AdminInvoices() {
         if (type === 'creditnotes') {
           csvContent += 'TYPE,CREDIT_NOTE_NUMBER,INVOICE_NUMBER,ORDER_NUMBER,DATE,CUSTOMER_NAME,PHONE,REASON,TAXABLE_SUBTOTAL,REVERSED_GST,TOTAL_CREDIT_AMOUNT,REFUND_STATUS\n';
         }
-        creditNotes.forEach((cn) => {
+        creditNotes.filter((cn) => !isOther(cn)).forEach((cn) => {
           const f = cn.financials || {};
           const dateStr = cn.issued_at ? new Date(cn.issued_at).toISOString().split('T')[0] : '';
           const row = [
@@ -386,7 +403,7 @@ export default function AdminInvoices() {
               <p className="text-xs text-zinc-500 max-w-sm mx-auto">
                 {searchQuery
                   ? 'No invoices match your search keyword. Clear the search bar to see all documents.'
-                  : 'Invoices will be automatically created whenever orders are placed.'}
+                  : isMotor() ? 'Create an invoice from a motor order in the Orders tab.' : 'Invoices will be automatically created whenever orders are placed.'}
               </p>
             </div>
           ) : (
@@ -422,10 +439,11 @@ export default function AdminInvoices() {
                       : dateCreated;
 
                     return (
-                      <tr key={inv._id} className="hover:bg-zinc-50/70 transition-colors">
+                      <tr key={inv._id} className={rowClass(inv)}>
                         {/* Invoice Number */}
                         <td className="py-3.5 px-4 font-mono font-bold text-zinc-900">
                           <InfoItem label="Invoice" value={inv.invoice_number || '—'} />
+                          <BusinessTag doc={inv} />
                         </td>
 
                         {/* Customer */}

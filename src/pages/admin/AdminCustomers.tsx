@@ -1,6 +1,7 @@
 import { useEffect, useState, useCallback } from 'react';
 import { Search, Eye, ChevronLeft, ChevronRight, X, Mail, Phone, ShoppingBag } from 'lucide-react';
 import { format } from 'date-fns';
+import { isMotor } from '@/lib/business';
 
 interface Customer { id:string; full_name:string|null; phone:string|null; email:string; created_at:string; order_count?:number; total_spent?:number; }
 interface CustomerOrder { id:string; order_number:string; status:string; total:number; created_at:string; shipping_address:any; }
@@ -38,7 +39,7 @@ export default function AdminCustomers() {
     const ids = (data ?? []).map((c:any) => c.id);
     let statsMap: Record<string, { count:number; total:number; phone:string }> = {};
 
-    if (ids.length) {
+    if (ids.length && !isMotor()) {
       // Fetch all non-cancelled orders to get count, total spent, and phone
       const { data: orderStats } = await supabase
         .from('orders')
@@ -60,8 +61,8 @@ export default function AdminCustomers() {
     setCustomers((data ?? []).map((c:any) => ({
       ...c,
       phone:       statsMap[c.id]?.phone || c.phone || null,
-      order_count: statsMap[c.id]?.count ?? 0,
-      total_spent: statsMap[c.id]?.total ?? 0,
+      order_count: isMotor() ? c.order_count : statsMap[c.id]?.count ?? 0,
+      total_spent: isMotor() ? c.total_spent : statsMap[c.id]?.total ?? 0,
     })));
     setTotal(count ?? 0);
     setLoading(false);
@@ -71,12 +72,14 @@ export default function AdminCustomers() {
 
   async function viewCustomer(c: Customer) {
     setSelected(c);
-    const { data } = await supabase
+    let q = supabase
       .from('orders')
       .select('id, order_number, status, total, created_at, shipping_address')
-      .eq('user_id', c.id)
-      .order('created_at', { ascending: false })
-      .limit(10);
+      .order('created_at', { ascending: false });
+    // Motor customers have no login, so their orders are matched by phone below
+    if (!isMotor()) q = q.eq('user_id', c.id).limit(10);
+    const res = await q;
+    const data = isMotor() ? (res.data ?? []).filter((o: any) => o.shipping_address?.phone === c.id).slice(0, 10) : res.data;
     setOrders(data ?? []);
 
     // Fill phone from latest order if not set
@@ -92,7 +95,7 @@ export default function AdminCustomers() {
     <div className="p-5 sm:p-6 space-y-5">
       <div>
         <h1 className="text-xl font-bold text-zinc-900">Customers</h1>
-        <p className="text-sm text-zinc-500">{total} registered</p>
+        <p className="text-sm text-zinc-500">{total} {isMotor() ? 'from motor orders' : 'registered'}</p>
       </div>
 
       <div className="bg-white rounded-2xl border border-zinc-200/80 p-4">

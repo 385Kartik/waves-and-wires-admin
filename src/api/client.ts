@@ -1,9 +1,16 @@
 import axios from 'axios';
+import { isMotor } from '../lib/business';
 
 export const apiClient = axios.create({
   baseURL: import.meta.env.VITE_API_URL || '/api',
   withCredentials: true,
   timeout: 10000,
+});
+
+// Tells the server to read and write motor data
+apiClient.interceptors.request.use((config) => {
+  if (isMotor()) config.headers['X-Business'] = 'motor';
+  return config;
 });
 
 apiClient.interceptors.response.use(

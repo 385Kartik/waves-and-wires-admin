@@ -5,6 +5,8 @@ import AdminLayout     from '@/pages/admin/AdminLayout';
 import AdminLoginPage  from '@/pages/admin/AdminLoginPage';
 import AdminDashboard  from '@/pages/admin/AdminDashboard';
 import AdminOrders     from '@/pages/admin/AdminOrders';
+import MotorOrders     from '@/pages/admin/MotorOrders';
+import { isMotor } from '@/lib/business';
 import AdminProducts   from '@/pages/admin/AdminProducts';
 import AdminCategories from '@/pages/admin/AdminCategories';
 import AdminCustomers  from '@/pages/admin/AdminCustomers';
@@ -33,7 +35,7 @@ export default function App() {
             <Route path="/login" element={<AdminLoginPage />} />
             <Route path="/dashboard" element={<AdminLayout />}>
               <Route index          element={<AdminDashboard />} />
-              <Route path="orders"     element={<AdminOrders />} />
+              <Route path="orders"     element={isMotor() ? <MotorOrders /> : <AdminOrders />} />
               <Route path="invoices"   element={<AdminInvoices />} />
               <Route path="delivery-challans" element={<AdminDeliveryChallans />} />
               <Route path="vendors"    element={<AdminVendors />} />

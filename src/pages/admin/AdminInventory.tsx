@@ -36,7 +36,7 @@ export default function AdminInventory() {
   const lowCount=items.filter(p=>p.stock>0&&p.stock<=10).length;
 
   const filtered=items
-    .filter(p=>!search||p.name.toLowerCase().includes(search.toLowerCase())||p.sku.toLowerCase().includes(search.toLowerCase()))
+    .filter(p=>!search||p.name.toLowerCase().includes(search.toLowerCase())||(p.sku||'').toLowerCase().includes(search.toLowerCase()))
     .filter(p=>filter==='out'?p.stock===0:filter==='low'?p.stock>0&&p.stock<=10:true);
 
   return(
