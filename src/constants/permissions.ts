@@ -25,6 +25,8 @@ export const ALL_PERMISSIONS: PermissionItem[] = [
   { id: 'vendors:edit', label: 'Manage Vendors & Suppliers', group: 'Orders', description: 'Add, edit, activate/deactivate, and delete vendor records' },
   { id: 'raw_materials:view', label: 'View Raw Materials', group: 'Orders', description: 'View raw materials purchased from vendors, stock, and purchase history' },
   { id: 'raw_materials:edit', label: 'Manage Raw Materials & Purchases', group: 'Orders', description: 'Add raw materials, record vendor purchases, and log production usage' },
+  { id: 'expenses:view', label: 'View Expenses', group: 'Orders', description: 'View business expenses, category breakdowns, and date/amount filters' },
+  { id: 'expenses:edit', label: 'Manage Expenses & Categories', group: 'Orders', description: 'Add, edit, highlight, and delete expenses and expense categories' },
 
   // ── CRM & Leads ──
   { id: 'crm:view', label: 'View CRM & Leads', group: 'CRM & Leads', description: 'View leads captured from WhatsApp, Cart additions, and signups' },
@@ -103,7 +105,7 @@ export const ROLE_PRESETS: Record<string, { label: string; badge: string; descri
     description: 'Full operational control over orders, leads, products, inventory, coupons, and customer inquiries',
     permissions: [
       'dashboard:view',
-      'orders:view', 'orders:edit', 'challans:view', 'challans:edit', 'vendors:view', 'vendors:edit', 'raw_materials:view', 'raw_materials:edit',
+      'orders:view', 'orders:edit', 'challans:view', 'challans:edit', 'vendors:view', 'vendors:edit', 'raw_materials:view', 'raw_materials:edit', 'expenses:view', 'expenses:edit',
       'crm:view', 'crm:edit', 'crm:assign', 'crm:round_robin',
       'products:view', 'products:edit',
       'categories:view', 'categories:edit',
@@ -134,7 +136,7 @@ export const ROLE_PRESETS: Record<string, { label: string; badge: string; descri
     badge: '🔧 Operations',
     description: 'Handles order processing, packing, Shiprocket tracking, inventory management, and refunds',
     permissions: [
-      'orders:view', 'orders:edit', 'challans:view', 'challans:edit', 'vendors:view', 'vendors:edit', 'raw_materials:view', 'raw_materials:edit',
+      'orders:view', 'orders:edit', 'challans:view', 'challans:edit', 'vendors:view', 'vendors:edit', 'raw_materials:view', 'raw_materials:edit', 'expenses:view', 'expenses:edit',
       'inventory:view', 'inventory:edit',
       'products:view',
       'categories:view',

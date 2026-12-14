@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { NavLink, Outlet, useNavigate, useLocation, Navigate } from 'react-router-dom';
 import {
   LayoutDashboard, ShoppingCart, Package, Users, BarChart3,
-  Tag, Settings, LogOut, Bell, Boxes, FolderOpen, ChevronRight, RefreshCw, Mail, UserCheck, BookOpen, ShieldCheck, FileText, Truck, Building2, Layers,
+  Tag, Settings, LogOut, Bell, Boxes, FolderOpen, ChevronRight, RefreshCw, Mail, UserCheck, BookOpen, ShieldCheck, FileText, Truck, Building2, Layers, Wallet,
 } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { getBusiness, switchBusiness } from '@/lib/business';
@@ -14,6 +14,7 @@ const NAV = [
   { to: '/dashboard/delivery-challans', label: 'Delivery Challans', icon: Truck, permission: 'challans:view' },
   { to: '/dashboard/vendors',    label: 'Vendors',    icon: Building2, permission: 'vendors:view' },
   { to: '/dashboard/raw-materials', label: 'Raw Materials', icon: Layers, permission: 'raw_materials:view' },
+  { to: '/dashboard/expenses',      label: 'Expenses',      icon: Wallet, permission: 'expenses:view' },
   { to: '/dashboard/leads',      label: 'CRM & Leads',      icon: UserCheck,       permission: 'crm:view' },
   { to: '/dashboard/staff',      label: 'Staff & Roles',    icon: ShieldCheck,     permission: 'staff:view' },
   { to: '/dashboard/products',   label: 'Products',   icon: Package, permission: 'products:view' },
