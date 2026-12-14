@@ -2,10 +2,20 @@ import { useState, useEffect, useCallback } from 'react';
 import {
   Layers, Plus, Search, RefreshCw, Edit3, Trash2, X, Building2,
   ArrowUpRight, ArrowDownRight, Download, PackagePlus, MinusCircle, History, AlertTriangle,
+  CreditCard, UserCheck,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiClient } from '@/api/client';
 import { isMotor } from '@/lib/business';
+
+interface PaymentEntry {
+  _id?: string;
+  payment_method: string;
+  amount: number | string;
+  txn_id: string;
+  date: string;
+  added_by?: string;
+}
 
 interface RawMaterial {
   _id: string;
@@ -26,9 +36,12 @@ interface RawMaterial {
   total_purchased_amount: number;
   total_used_qty: number;
   total_used_amount: number;
+  total_paid_amount?: number;
+  payment_status?: 'pending' | 'partial' | 'paid';
   last_bill_no?: string;
   last_purchase_date?: string;
   notes?: string;
+  created_by?: string;
   is_active: boolean;
 }
 
@@ -41,6 +54,23 @@ interface VendorOption {
 }
 
 const UNITS = ['pcs', 'kg', 'box', 'set', 'mtr', 'ltr', 'roll'];
+const PAYMENT_METHODS = [
+  { value: 'cash', label: 'Cash' },
+  { value: 'upi', label: 'UPI' },
+  { value: 'bank_transfer', label: 'Bank Transfer' },
+  { value: 'cheque', label: 'Cheque' },
+  { value: 'card', label: 'Card' },
+];
+
+const methodLabel = (m: string) =>
+  PAYMENT_METHODS.find((x) => x.value === m)?.label || m?.toUpperCase() || 'Cash';
+
+const emptyPaymentRow = (dateStr?: string): PaymentEntry => ({
+  payment_method: 'upi',
+  amount: '',
+  txn_id: '',
+  date: dateStr || new Date().toISOString().split('T')[0],
+});
 
 const formatINR = (val: number) =>
   `₹${Number(val || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
@@ -65,9 +95,9 @@ export default function AdminRawMaterials() {
   // Add / Edit Material Modal
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [selectedExistingId, setSelectedExistingId] = useState<string>('__new__');
   const [saving, setSaving] = useState(false);
   const [form, setForm] = useState({
-    material_code: 'RM-0001',
     name: '',
     sku: '',
     hsn_code: isMotor() ? '' : '8509',
@@ -84,6 +114,7 @@ export default function AdminRawMaterials() {
     last_purchase_date: new Date().toISOString().split('T')[0],
     notes: '',
   });
+  const [formPayments, setFormPayments] = useState<PaymentEntry[]>([]);
 
   // Restock / Usage Modal
   const [txModal, setTxModal] = useState<{
@@ -97,7 +128,13 @@ export default function AdminRawMaterials() {
   const [txBillNo, setTxBillNo] = useState('');
   const [txDate, setTxDate] = useState(new Date().toISOString().split('T')[0]);
   const [txNotes, setTxNotes] = useState('');
+  const [txPayments, setTxPayments] = useState<PaymentEntry[]>([]);
   const [txSubmitting, setTxSubmitting] = useState(false);
+
+  // Add Payment Modal (for existing purchase logs)
+  const [payModalLog, setPayModalLog] = useState<any | null>(null);
+  const [payModalEntries, setPayModalEntries] = useState<PaymentEntry[]>([emptyPaymentRow()]);
+  const [paySaving, setPaySaving] = useState(false);
 
   const fetchMaterials = useCallback(async () => {
     try {
@@ -140,10 +177,11 @@ export default function AdminRawMaterials() {
       .catch(() => {});
   }, []);
 
-  const openAddModal = async () => {
+  const openAddModal = () => {
     setEditingId(null);
+    setSelectedExistingId('__new__');
+    const today = new Date().toISOString().split('T')[0];
     setForm({
-      material_code: 'RM-0001',
       name: '',
       sku: '',
       hsn_code: isMotor() ? '' : '8509',
@@ -157,22 +195,17 @@ export default function AdminRawMaterials() {
       stock_qty: 1,
       min_stock: 5,
       last_bill_no: '',
-      last_purchase_date: new Date().toISOString().split('T')[0],
+      last_purchase_date: today,
       notes: '',
     });
+    setFormPayments([emptyPaymentRow(today)]);
     setModalOpen(true);
-    try {
-      const res: any = await apiClient.get('/raw-materials/next-code');
-      if (res?.data?.material_code) {
-        setForm((p) => ({ ...p, material_code: res.data.material_code }));
-      }
-    } catch {}
   };
 
   const openEditModal = (m: RawMaterial) => {
     setEditingId(m._id);
+    setSelectedExistingId('__new__');
     setForm({
-      material_code: m.material_code,
       name: m.name,
       sku: m.sku || '',
       hsn_code: m.hsn_code || (isMotor() ? '' : '8509'),
@@ -191,12 +224,45 @@ export default function AdminRawMaterials() {
         : new Date().toISOString().split('T')[0],
       notes: m.notes || '',
     });
+    setFormPayments([]);
     setModalOpen(true);
   };
 
+  const handleSelectExistingMaterial = (matId: string) => {
+    setSelectedExistingId(matId);
+    if (matId === '__new__') {
+      setForm((p) => ({ ...p, name: '' }));
+      return;
+    }
+    const m = materials.find((x) => x._id === matId);
+    if (m) {
+      setForm((p) => ({
+        ...p,
+        name: m.name,
+        hsn_code: m.hsn_code || p.hsn_code,
+        unit: m.unit || p.unit,
+        unit_price: Number(m.unit_price || 0),
+        gst_rate: Number(m.gst_rate ?? 18),
+        vendor_id: m.vendor_id || p.vendor_id,
+        vendor_name: m.vendor_name || p.vendor_name,
+        vendor_business_name: m.vendor_business_name || p.vendor_business_name,
+      }));
+    }
+  };
+
+  const sanitizePaymentsForApi = (list: PaymentEntry[]) =>
+    list
+      .filter((p) => Number(p.amount) > 0)
+      .map((p) => ({
+        payment_method: p.payment_method,
+        amount: Number(p.amount),
+        txn_id: p.payment_method === 'cash' ? 'Cash' : (p.txn_id || '').trim(),
+        date: p.date || new Date().toISOString().split('T')[0],
+      }));
+
   const handleSaveMaterial = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!form.name.trim()) {
+    if (!editingId && selectedExistingId === '__new__' && !form.name.trim()) {
       toast.error('Material name is required');
       return;
     }
@@ -205,9 +271,26 @@ export default function AdminRawMaterials() {
       if (editingId) {
         await apiClient.put(`/raw-materials/${editingId}`, form);
         toast.success(`"${form.name}" updated!`);
+      } else if (selectedExistingId !== '__new__') {
+        await apiClient.post(`/raw-materials/${selectedExistingId}/restock`, {
+          quantity: form.stock_qty,
+          unit_price: form.unit_price,
+          gst_rate: form.gst_rate,
+          vendor_id: form.vendor_id || undefined,
+          vendor_name: form.vendor_name,
+          vendor_business_name: form.vendor_business_name,
+          bill_number: form.last_bill_no,
+          date: form.last_purchase_date,
+          notes: form.notes,
+          payments: sanitizePaymentsForApi(formPayments),
+        });
+        toast.success(`Purchase added to existing "${form.name}"!`);
       } else {
-        await apiClient.post('/raw-materials', form);
-        toast.success(`"${form.name}" added & purchase recorded!`);
+        const res: any = await apiClient.post('/raw-materials', {
+          ...form,
+          payments: sanitizePaymentsForApi(formPayments),
+        });
+        toast.success(res?.restocked ? res.message : `"${form.name}" added & purchase recorded!`);
       }
       setModalOpen(false);
       fetchMaterials();
@@ -220,14 +303,16 @@ export default function AdminRawMaterials() {
   };
 
   const openTxModal = (mode: 'restock' | 'use', material: RawMaterial) => {
+    const today = new Date().toISOString().split('T')[0];
     setTxModal({ mode, material });
     setTxQty(1);
     setTxPrice(Number(material.unit_price || 0));
     setTxGst(Number(material.gst_rate ?? 18));
     setTxVendorId(material.vendor_id || '');
     setTxBillNo('');
-    setTxDate(new Date().toISOString().split('T')[0]);
+    setTxDate(today);
     setTxNotes('');
+    setTxPayments(mode === 'restock' ? [emptyPaymentRow(today)] : []);
   };
 
   const handleTxSubmit = async (e: React.FormEvent) => {
@@ -248,6 +333,7 @@ export default function AdminRawMaterials() {
           bill_number: txBillNo,
           date: txDate,
           notes: txNotes,
+          payments: sanitizePaymentsForApi(txPayments),
         });
         toast.success(`Purchased +${txQty} ${txModal.material.unit} of ${txModal.material.name}`);
       } else {
@@ -267,6 +353,41 @@ export default function AdminRawMaterials() {
       toast.error(err.message || 'Failed to record transaction');
     } finally {
       setTxSubmitting(false);
+    }
+  };
+
+  const handleSaveExtraPayments = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!payModalLog) return;
+    const valid = sanitizePaymentsForApi(payModalEntries);
+    if (valid.length === 0) {
+      toast.error('Enter at least one valid payment amount (> 0)');
+      return;
+    }
+    try {
+      setPaySaving(true);
+      await apiClient.post(`/raw-materials/logs/${payModalLog._id}/payments`, { payments: valid });
+      toast.success('Payment entry recorded!');
+      setPayModalLog(null);
+      fetchMaterials();
+      fetchLogs();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to add payment');
+    } finally {
+      setPaySaving(false);
+    }
+  };
+
+  const handleDeletePaymentEntry = async (logId: string, paymentId: string) => {
+    if (!window.confirm('Remove this payment entry?')) return;
+    try {
+      const res: any = await apiClient.delete(`/raw-materials/logs/${logId}/payments/${paymentId}`);
+      toast.success('Payment removed');
+      if (res?.data?.log) setPayModalLog(res.data.log);
+      fetchMaterials();
+      fetchLogs();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to remove payment');
     }
   };
 
@@ -315,6 +436,159 @@ export default function AdminRawMaterials() {
     const base = Number(form.stock_qty || 0) * Number(form.unit_price || 0);
     return base + (base * Number(form.gst_rate || 0)) / 100;
   })();
+
+  const renderPaymentEditor = (
+    entries: PaymentEntry[],
+    setEntries: React.Dispatch<React.SetStateAction<PaymentEntry[]>>,
+    totalBill: number
+  ) => {
+    const totalPaid = entries.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    const balanceDue = Math.max(0, totalBill - totalPaid);
+    const status =
+      totalBill > 0 && totalPaid >= totalBill - 0.01
+        ? 'PAID'
+        : totalPaid > 0
+        ? 'PARTIAL'
+        : 'PENDING';
+
+    return (
+      <div className="bg-zinc-50 rounded-2xl p-4 border border-zinc-200/80 space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <CreditCard className="h-4 w-4 text-amber-600" />
+            <span className="font-bold text-zinc-800">Payment Details (Split / Partial Payments)</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEntries((prev) => [...prev, emptyPaymentRow()])}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-400 text-black font-bold text-[11px] shadow-xs"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add Payment
+          </button>
+        </div>
+
+        {entries.length === 0 ? (
+          <p className="text-[11px] text-zinc-500 italic">
+            No payment added yet (will be marked Pending). Click "+ Add Payment" to record UPI / Bank / Cash payment.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {entries.map((p, idx) => (
+              <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-white p-2 rounded-xl border border-zinc-200">
+                <div className="col-span-4 sm:col-span-3">
+                  <select
+                    value={p.payment_method}
+                    onChange={(e) => {
+                      const mode = e.target.value;
+                      setEntries((prev) =>
+                        prev.map((row, i) =>
+                          i === idx
+                            ? {
+                                ...row,
+                                payment_method: mode,
+                                txn_id: mode === 'cash' ? 'Cash' : row.txn_id === 'Cash' ? '' : row.txn_id,
+                              }
+                            : row
+                        )
+                      );
+                    }}
+                    className="w-full h-8 px-2 rounded-lg border border-zinc-300 bg-white text-[11px] font-semibold"
+                  >
+                    {PAYMENT_METHODS.map((m) => (
+                      <option key={m.value} value={m.value}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="col-span-4 sm:col-span-3">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="Amount ₹"
+                    value={p.amount}
+                    onChange={(e) =>
+                      setEntries((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, amount: e.target.value } : row))
+                      )
+                    }
+                    className="w-full h-8 px-2.5 rounded-lg border border-zinc-300 font-mono text-[11px]"
+                  />
+                </div>
+
+                <div className="col-span-4 sm:col-span-3">
+                  <input
+                    type="text"
+                    readOnly={p.payment_method === 'cash'}
+                    placeholder={p.payment_method === 'cash' ? 'Cash' : 'Txn ID / UTR'}
+                    value={p.payment_method === 'cash' ? 'Cash' : p.txn_id}
+                    onChange={(e) =>
+                      setEntries((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, txn_id: e.target.value } : row))
+                      )
+                    }
+                    className={`w-full h-8 px-2.5 rounded-lg border font-mono text-[11px] ${
+                      p.payment_method === 'cash'
+                        ? 'border-zinc-200 bg-zinc-100 text-zinc-600 font-bold'
+                        : 'border-zinc-300 bg-white'
+                    }`}
+                  />
+                </div>
+
+                <div className="col-span-10 sm:col-span-2">
+                  <input
+                    type="date"
+                    value={p.date}
+                    onChange={(e) =>
+                      setEntries((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, date: e.target.value } : row))
+                      )
+                    }
+                    className="w-full h-8 px-1.5 rounded-lg border border-zinc-300 text-[10.5px]"
+                  />
+                </div>
+
+                <div className="col-span-2 sm:col-span-1 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setEntries((prev) => prev.filter((_, i) => i !== idx))}
+                    className="p-1.5 rounded-lg text-zinc-400 hover:bg-red-50 hover:text-red-600"
+                    title="Remove payment row"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-200 text-[11px]">
+          <div className="flex items-center gap-3 font-mono">
+            <span className="text-zinc-600">
+              Paid: <strong className="text-emerald-700">{formatINR(totalPaid)}</strong>
+            </span>
+            <span className="text-zinc-600">
+              Due: <strong className={balanceDue > 0.01 ? 'text-red-600' : 'text-zinc-800'}>{formatINR(balanceDue)}</strong>
+            </span>
+          </div>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+              status === 'PAID'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : status === 'PARTIAL'
+                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                : 'bg-red-50 text-red-700 border-red-200'
+            }`}
+          >
+            {status}
+          </span>
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div className="p-4 sm:p-6 lg:p-8 max-w-[1600px] mx-auto space-y-6">
@@ -480,7 +754,8 @@ export default function AdminRawMaterials() {
                     <th className="py-3.5 px-4">Rate &amp; GST</th>
                     <th className="py-3.5 px-4">In Stock</th>
                     <th className="py-3.5 px-4">Total Purchased</th>
-                    <th className="py-3.5 px-4">Total Used</th>
+                    <th className="py-3.5 px-4">Payment Status</th>
+                    <th className="py-3.5 px-4">Added By</th>
                     <th className="py-3.5 px-4 text-right">Actions</th>
                   </tr>
                 </thead>
@@ -544,11 +819,41 @@ export default function AdminRawMaterials() {
                           </p>
                         </td>
 
-                        <td className="py-3.5 px-4 font-mono">
-                          <p className="font-bold text-blue-700">{formatINR(m.total_used_amount)}</p>
-                          <p className="text-[10.5px] text-zinc-500">
-                            {m.total_used_qty} {m.unit}
-                          </p>
+                        <td className="py-3.5 px-4">
+                          {(() => {
+                            const paid = Number(m.total_paid_amount || 0);
+                            const total = Number(m.total_purchased_amount || 0);
+                            const due = Math.max(0, total - paid);
+                            const status = m.payment_status || (paid >= total && total > 0 ? 'paid' : paid > 0 ? 'partial' : 'pending');
+                            const badgeCls =
+                              status === 'paid'
+                                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                : status === 'partial'
+                                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                : 'bg-red-50 text-red-700 border-red-200';
+                            return (
+                              <div>
+                                <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${badgeCls}`}>
+                                  {status}
+                                </span>
+                                <p className="text-[10.5px] font-mono text-zinc-700 mt-0.5">
+                                  Paid: {formatINR(paid)}
+                                </p>
+                                {due > 0.01 && (
+                                  <p className="text-[10px] font-mono text-red-600">Due: {formatINR(due)}</p>
+                                )}
+                              </div>
+                            );
+                          })()}
+                        </td>
+
+                        <td className="py-3.5 px-4">
+                          <div className="flex items-center gap-1.5 text-[11px] text-zinc-700">
+                            <UserCheck className="h-3.5 w-3.5 text-zinc-400 shrink-0" />
+                            <span className="truncate max-w-[150px]" title={m.created_by || 'Admin'}>
+                              {m.created_by || 'Admin'}
+                            </span>
+                          </div>
                         </td>
 
                         <td className="py-3.5 px-4 text-right whitespace-nowrap">
@@ -612,9 +917,10 @@ export default function AdminRawMaterials() {
                     <th className="py-3.5 px-4">Vendor</th>
                     <th className="py-3.5 px-4">Bill / Ref #</th>
                     <th className="py-3.5 px-4">Qty</th>
-                    <th className="py-3.5 px-4">Rate</th>
                     <th className="py-3.5 px-4">Total (incl. GST)</th>
-                    <th className="py-3.5 px-4">Notes</th>
+                    <th className="py-3.5 px-4">Payments &amp; Txn IDs</th>
+                    <th className="py-3.5 px-4">Added By</th>
+                    <th className="py-3.5 px-4 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-zinc-100 text-xs">
@@ -644,11 +950,71 @@ export default function AdminRawMaterials() {
                         <td className="py-3 px-4 font-mono font-bold">
                           {isPurchase ? `+${l.quantity}` : `-${l.quantity}`} {l.unit}
                         </td>
-                        <td className="py-3 px-4 font-mono">{formatINR(l.unit_price)}</td>
                         <td className={`py-3 px-4 font-mono font-black ${isPurchase ? 'text-red-700' : 'text-blue-700'}`}>
                           {formatINR(l.total_amount)}
                         </td>
-                        <td className="py-3 px-4 text-zinc-500 max-w-[220px] truncate">{l.notes || '—'}</td>
+                        <td className="py-3 px-4">
+                          {isPurchase ? (
+                            <div className="space-y-1">
+                              {(() => {
+                                const paid = Number(l.paid_amount || 0);
+                                const total = Number(l.total_amount || 0);
+                                const status = l.payment_status || (paid >= total && total > 0 ? 'paid' : paid > 0 ? 'partial' : 'pending');
+                                const badgeCls =
+                                  status === 'paid'
+                                    ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                    : status === 'partial'
+                                    ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                    : 'bg-red-50 text-red-700 border-red-200';
+                                return (
+                                  <div className="flex items-center gap-1.5">
+                                    <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${badgeCls}`}>
+                                      {status}
+                                    </span>
+                                    <span className="font-mono text-[10.5px] text-zinc-700">
+                                      {formatINR(paid)} / {formatINR(total)}
+                                    </span>
+                                  </div>
+                                );
+                              })()}
+                              {Array.isArray(l.payments) && l.payments.length > 0 && (
+                                <div className="space-y-0.5">
+                                  {l.payments.map((p: any, idx: number) => (
+                                    <div key={p._id || idx} className="text-[10px] font-mono text-zinc-600 bg-zinc-50 border border-zinc-200/70 rounded px-1.5 py-0.5">
+                                      {formatINR(p.amount)} · {methodLabel(p.payment_method)} ·{' '}
+                                      <span className="text-zinc-800 font-semibold">
+                                        {p.payment_method === 'cash' ? 'Cash' : (p.txn_id || 'No Txn ID')}
+                                      </span>
+                                    </div>
+                                  ))}
+                                </div>
+                              )}
+                            </div>
+                          ) : (
+                            <span className="text-zinc-400">—</span>
+                          )}
+                        </td>
+                        <td className="py-3 px-4 text-[11px] text-zinc-600">
+                          <span className="truncate max-w-[140px] block" title={l.created_by || 'Admin'}>
+                            {l.created_by || 'Admin'}
+                          </span>
+                        </td>
+                        <td className="py-3 px-4 text-right whitespace-nowrap">
+                          {isPurchase ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPayModalLog(l);
+                                setPayModalEntries([emptyPaymentRow()]);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
+                            >
+                              <Plus className="h-3 w-3" /> Pay
+                            </button>
+                          ) : (
+                            <span className="text-zinc-400">—</span>
+                          )}
+                        </td>
                       </tr>
                     );
                   })}
@@ -666,9 +1032,9 @@ export default function AdminRawMaterials() {
             <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100 bg-zinc-50/70">
               <div>
                 <h2 className="text-base font-black text-zinc-900">
-                  {editingId ? `Edit Raw Material — ${form.material_code}` : 'Add New Raw Material / Purchase'}
+                  {editingId ? `Edit Raw Material — ${form.name}` : 'Add New Raw Material / Purchase'}
                 </h2>
-                <p className="text-[11px] text-zinc-500">Vendor se aaya hua saaman, quantity, rate aur GST add karo</p>
+                <p className="text-[11px] text-zinc-500">Vendor se aaya hua saaman, quantity, rate, GST aur payment add karo</p>
               </div>
               <button onClick={() => setModalOpen(false)} className="p-2 rounded-xl hover:bg-zinc-200/70 text-zinc-500">
                 <X className="h-4 w-4" />
@@ -676,27 +1042,46 @@ export default function AdminRawMaterials() {
             </div>
 
             <form onSubmit={handleSaveMaterial} className="overflow-y-auto p-6 space-y-5 flex-1 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block font-bold text-zinc-700 mb-1">Material Code</label>
-                  <input
-                    value={form.material_code}
-                    onChange={(e) => setForm((p) => ({ ...p, material_code: e.target.value }))}
-                    className="w-full h-9 px-3 rounded-xl border border-zinc-300 font-mono font-bold bg-zinc-50"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-bold text-zinc-700 mb-1">
-                    Material Name <span className="text-red-500">*</span>
-                  </label>
-                  <input
-                    required
-                    placeholder="e.g. 150W Copper Motor, SS 304 Blade, Outer Carton Box"
-                    value={form.name}
-                    onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
-                    className="w-full h-9 px-3 rounded-xl border border-zinc-300 focus:ring-2 focus:ring-amber-400 focus:outline-none"
-                  />
-                </div>
+              <div className="space-y-3">
+                {!editingId && materials.length > 0 && (
+                  <div>
+                    <label className="block font-bold text-zinc-700 mb-1">
+                      Select Existing Material or Add New <span className="text-red-500">*</span>
+                    </label>
+                    <select
+                      value={selectedExistingId}
+                      onChange={(e) => handleSelectExistingMaterial(e.target.value)}
+                      className="w-full h-9 px-3 rounded-xl border border-zinc-300 bg-white font-semibold"
+                    >
+                      <option value="__new__">+ Add New Material</option>
+                      {materials.map((m) => (
+                        <option key={m._id} value={m._id}>
+                          {m.name} (In Stock: {m.stock_qty} {m.unit})
+                        </option>
+                      ))}
+                    </select>
+                    {selectedExistingId !== '__new__' && (
+                      <p className="text-[11px] text-emerald-700 font-semibold mt-1">
+                        Existing material selected — purchase &amp; stock isi item me add hoga (duplicate entry nahi banegi).
+                      </p>
+                    )}
+                  </div>
+                )}
+
+                {(editingId || selectedExistingId === '__new__' || materials.length === 0) && (
+                  <div>
+                    <label className="block font-bold text-zinc-700 mb-1">
+                      Material Name <span className="text-red-500">*</span>
+                    </label>
+                    <input
+                      required
+                      placeholder="e.g. 150W Copper Motor, SS 304 Blade, Outer Carton Box"
+                      value={form.name}
+                      onChange={(e) => setForm((p) => ({ ...p, name: e.target.value }))}
+                      className="w-full h-9 px-3 rounded-xl border border-zinc-300 focus:ring-2 focus:ring-amber-400 focus:outline-none"
+                    />
+                  </div>
+                )}
               </div>
 
               <div>
@@ -838,6 +1223,8 @@ export default function AdminRawMaterials() {
                 />
               </div>
 
+              {!editingId && renderPaymentEditor(formPayments, setFormPayments, initialPreviewTotal)}
+
               <div className="flex justify-end gap-2.5 pt-3 border-t border-zinc-100">
                 <button
                   type="button"
@@ -862,7 +1249,7 @@ export default function AdminRawMaterials() {
       {/* RESTOCK / LOG USAGE MODAL */}
       {txModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-3xl border border-zinc-200 shadow-2xl w-full max-w-md overflow-hidden">
+          <div className="bg-white rounded-3xl border border-zinc-200 shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden">
             <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100 bg-zinc-50">
               <div>
                 <h3 className="text-sm font-black text-zinc-900">
@@ -877,7 +1264,7 @@ export default function AdminRawMaterials() {
               </button>
             </div>
 
-            <form onSubmit={handleTxSubmit} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handleTxSubmit} className="overflow-y-auto p-6 space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-zinc-700 mb-1">
@@ -978,6 +1365,9 @@ export default function AdminRawMaterials() {
                 </span>
               </div>
 
+              {txModal.mode === 'restock' &&
+                renderPaymentEditor(txPayments, setTxPayments, txQty * txPrice * (1 + txGst / 100))}
+
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -994,6 +1384,91 @@ export default function AdminRawMaterials() {
                   }`}
                 >
                   {txSubmitting ? 'Saving...' : txModal.mode === 'restock' ? 'Record Purchase' : 'Record Usage'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* ADD / VIEW PAYMENTS MODAL FOR EXISTING PURCHASE LOG */}
+      {payModalLog && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-3xl border border-zinc-200 shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100 bg-zinc-50">
+              <div>
+                <h3 className="text-sm font-black text-zinc-900">
+                  Payments — {payModalLog.material_name}
+                </h3>
+                <p className="text-[11px] text-zinc-500">
+                  Bill Total: <strong className="font-mono">{formatINR(payModalLog.total_amount)}</strong> · Paid:{' '}
+                  <strong className="font-mono text-emerald-700">{formatINR(payModalLog.paid_amount || 0)}</strong> · Balance:{' '}
+                  <strong className="font-mono text-red-600">
+                    {formatINR(Math.max(0, Number(payModalLog.total_amount || 0) - Number(payModalLog.paid_amount || 0)))}
+                  </strong>
+                </p>
+              </div>
+              <button onClick={() => setPayModalLog(null)} className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveExtraPayments} className="overflow-y-auto p-6 space-y-4 text-xs">
+              {Array.isArray(payModalLog.payments) && payModalLog.payments.length > 0 && (
+                <div className="space-y-2">
+                  <p className="font-bold text-zinc-700">Recorded Payments ({payModalLog.payments.length})</p>
+                  <div className="space-y-1.5">
+                    {payModalLog.payments.map((p: any, i: number) => (
+                      <div key={p._id || i} className="flex items-center justify-between bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2">
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2 font-mono">
+                            <span className="font-black text-emerald-700">{formatINR(p.amount)}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-white border border-zinc-200 text-[10px] font-bold">
+                              {methodLabel(p.payment_method)}
+                            </span>
+                            <span className="text-zinc-700">
+                              {p.payment_method === 'cash' ? 'Cash' : `Txn: ${p.txn_id || '—'}`}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-zinc-500">
+                            {p.date ? new Date(p.date).toLocaleDateString('en-IN') : ''} · Added by: {p.added_by || 'Admin'}
+                          </p>
+                        </div>
+                        {p._id && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePaymentEntry(payModalLog._id, p._id)}
+                            className="p-1.5 rounded-lg text-zinc-400 hover:bg-red-50 hover:text-red-600"
+                            title="Delete payment entry"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {renderPaymentEditor(
+                payModalEntries,
+                setPayModalEntries,
+                Math.max(0, Number(payModalLog.total_amount || 0) - Number(payModalLog.paid_amount || 0))
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-zinc-100">
+                <button
+                  type="button"
+                  onClick={() => setPayModalLog(null)}
+                  className="px-4 py-2 rounded-xl border border-zinc-200 bg-white font-semibold text-zinc-700"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={paySaving}
+                  className="px-5 py-2 rounded-xl bg-amber-500 hover:bg-amber-400 text-black font-black shadow-sm disabled:opacity-50"
+                >
+                  {paySaving ? 'Saving...' : 'Save Payment(s)'}
                 </button>
               </div>
             </form>
