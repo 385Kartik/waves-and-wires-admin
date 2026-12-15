@@ -1,10 +1,19 @@
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import {
   ListChecks, Layers, Plus, Search, ChevronRight, ChevronDown,
-  Pencil, Trash2, Highlighter, RotateCcw, FolderPlus, X, Check, Calendar,
+  Pencil, Trash2, Highlighter, RotateCcw, FolderPlus, X, Check, Calendar, CreditCard,
 } from 'lucide-react';
 import { toast } from 'sonner';
 import { apiClient } from '@/api/client';
+
+interface PaymentEntry {
+  _id?: string;
+  payment_method: string;
+  amount: number | string;
+  txn_id: string;
+  date: string;
+  added_by?: string;
+}
 
 interface ExpenseCategory {
   _id: string;
@@ -16,6 +25,9 @@ interface ExpenseItem {
   _id: string;
   title: string;
   amount: number;
+  paid_amount?: number;
+  payment_status?: 'pending' | 'partial' | 'paid';
+  payments?: PaymentEntry[];
   category_id?: string;
   category_name: string;
   payment_method: string;
@@ -113,6 +125,13 @@ const PAYMENT_MODES = [
 const modeLabel = (m: string) =>
   PAYMENT_MODES.find((x) => x.value === m)?.label || m?.toUpperCase() || 'Cash';
 
+const emptyPaymentRow = (dateStr?: string): PaymentEntry => ({
+  payment_method: 'upi',
+  amount: '',
+  txn_id: '',
+  date: dateStr || new Date().toISOString().split('T')[0],
+});
+
 const formatINR = (val: number) =>
   `₹${Number(val || 0).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
 
@@ -154,7 +173,14 @@ export default function AdminExpenses() {
   const [newTxnId, setNewTxnId] = useState('');
   const [newDetails, setNewDetails] = useState('');
   const [newDate, setNewDate] = useState(new Date().toISOString().split('T')[0]);
+  const [newPayType, setNewPayType] = useState<'paid' | 'pending' | 'split'>('paid');
+  const [newPayments, setNewPayments] = useState<PaymentEntry[]>([]);
   const [adding, setAdding] = useState(false);
+
+  // Add / View Payments Modal for existing expense
+  const [payModalExp, setPayModalExp] = useState<ExpenseItem | null>(null);
+  const [payModalEntries, setPayModalEntries] = useState<PaymentEntry[]>([emptyPaymentRow()]);
+  const [paySaving, setPaySaving] = useState(false);
 
   // Category modal state (add / edit)
   const [catModal, setCatModal] = useState<{ mode: 'add' | 'edit'; cat?: ExpenseCategory } | null>(null);
@@ -304,6 +330,16 @@ export default function AdminExpenses() {
     return counts;
   }, [activeExpenses, deletedExpenses]);
 
+  const sanitizePayments = (list: PaymentEntry[]) =>
+    list
+      .filter((p) => Number(p.amount) > 0)
+      .map((p) => ({
+        payment_method: p.payment_method,
+        amount: Number(p.amount),
+        txn_id: p.payment_method === 'cash' ? 'Cash' : (p.txn_id || '').trim(),
+        date: p.date || new Date().toISOString().split('T')[0],
+      }));
+
   const handleQuickAdd = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!newTitle.trim()) {
@@ -315,6 +351,21 @@ export default function AdminExpenses() {
       toast.error('Valid amount (> 0) daalo');
       return;
     }
+
+    let paymentsPayload: any[] = [];
+    if (newPayType === 'paid') {
+      paymentsPayload = [
+        {
+          payment_method: newMode,
+          amount: amt,
+          txn_id: newMode === 'cash' ? 'Cash' : newTxnId.trim(),
+          date: newDate,
+        },
+      ];
+    } else if (newPayType === 'split') {
+      paymentsPayload = sanitizePayments(newPayments);
+    }
+
     try {
       setAdding(true);
       const res: any = await apiClient.post('/expenses', {
@@ -325,12 +376,15 @@ export default function AdminExpenses() {
         txn_id: newMode === 'cash' ? 'Cash' : newTxnId.trim(),
         details: newDetails.trim(),
         date: newDate,
+        payments: paymentsPayload,
       });
       toast.success(`Expense "${res?.data?.title || newTitle}" added (${res?.data?.category_name || 'Saved'})!`);
       setNewTitle('');
       setNewAmount('');
       setNewTxnId('');
       setNewDetails('');
+      setNewPayType('paid');
+      setNewPayments([]);
       if (res?.data?.category_id) {
         setExpandedCats((p) => ({ ...p, [String(res.data.category_id)]: true }));
       } else {
@@ -341,6 +395,39 @@ export default function AdminExpenses() {
       toast.error(err.message || 'Failed to add expense');
     } finally {
       setAdding(false);
+    }
+  };
+
+  const handleSaveExtraPayments = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!payModalExp) return;
+    const valid = sanitizePayments(payModalEntries);
+    if (valid.length === 0) {
+      toast.error('Enter at least one valid payment amount (> 0)');
+      return;
+    }
+    try {
+      setPaySaving(true);
+      await apiClient.post(`/expenses/${payModalExp._id}/payments`, { payments: valid });
+      toast.success('Payment recorded!');
+      setPayModalExp(null);
+      fetchExpenses();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to add payment');
+    } finally {
+      setPaySaving(false);
+    }
+  };
+
+  const handleDeletePaymentEntry = async (expId: string, paymentId: string) => {
+    if (!window.confirm('Remove this payment entry?')) return;
+    try {
+      const res: any = await apiClient.delete(`/expenses/${expId}/payments/${paymentId}`);
+      toast.success('Payment removed');
+      if (res?.data) setPayModalExp(res.data);
+      fetchExpenses();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to remove payment');
     }
   };
 
@@ -475,6 +562,159 @@ export default function AdminExpenses() {
     return groups;
   }, [categories, filteredExpenses, selectedCat, searchQuery, modeTab, highlightedOnly, dateFilter, amountFilter]);
 
+  const renderPaymentEditor = (
+    entries: PaymentEntry[],
+    setEntries: React.Dispatch<React.SetStateAction<PaymentEntry[]>>,
+    totalBill: number
+  ) => {
+    const totalPaid = entries.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    const balanceDue = Math.max(0, totalBill - totalPaid);
+    const status =
+      totalBill > 0 && totalPaid >= totalBill - 0.01
+        ? 'PAID'
+        : totalPaid > 0
+        ? 'PARTIAL'
+        : 'PENDING';
+
+    return (
+      <div className="bg-zinc-50 rounded-2xl p-3.5 border border-zinc-200/80 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <CreditCard className="h-4 w-4 text-orange-600" />
+            <span className="font-bold text-xs text-zinc-800">Payment Entries (Split / Partial Payments)</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEntries((prev) => [...prev, emptyPaymentRow(newDate)])}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-orange-500 hover:bg-orange-600 text-white font-bold text-[11px]"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add Payment
+          </button>
+        </div>
+
+        {entries.length === 0 ? (
+          <p className="text-[11px] text-zinc-500 italic">
+            No payment rows added. Click "+ Add Payment" to add UPI / Bank / Cash entries.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {entries.map((p, idx) => (
+              <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-white p-2 rounded-xl border border-zinc-200">
+                <div className="col-span-4 sm:col-span-3">
+                  <select
+                    value={p.payment_method}
+                    onChange={(e) => {
+                      const mode = e.target.value;
+                      setEntries((prev) =>
+                        prev.map((row, i) =>
+                          i === idx
+                            ? {
+                                ...row,
+                                payment_method: mode,
+                                txn_id: mode === 'cash' ? 'Cash' : row.txn_id === 'Cash' ? '' : row.txn_id,
+                              }
+                            : row
+                        )
+                      );
+                    }}
+                    className="w-full h-8 px-2 rounded-lg border border-zinc-300 bg-white text-[11px] font-semibold"
+                  >
+                    {PAYMENT_MODES.map((m) => (
+                      <option key={m.value} value={m.value}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="col-span-4 sm:col-span-3">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="Amount ₹"
+                    value={p.amount}
+                    onChange={(e) =>
+                      setEntries((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, amount: e.target.value } : row))
+                      )
+                    }
+                    className="w-full h-8 px-2.5 rounded-lg border border-zinc-300 font-mono text-[11px]"
+                  />
+                </div>
+
+                <div className="col-span-4 sm:col-span-3">
+                  <input
+                    type="text"
+                    readOnly={p.payment_method === 'cash'}
+                    placeholder={p.payment_method === 'cash' ? 'Cash' : 'Txn ID / UTR'}
+                    value={p.payment_method === 'cash' ? 'Cash' : p.txn_id}
+                    onChange={(e) =>
+                      setEntries((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, txn_id: e.target.value } : row))
+                      )
+                    }
+                    className={`w-full h-8 px-2.5 rounded-lg border font-mono text-[11px] ${
+                      p.payment_method === 'cash'
+                        ? 'border-zinc-200 bg-zinc-100 text-zinc-600 font-bold'
+                        : 'border-zinc-300 bg-white'
+                    }`}
+                  />
+                </div>
+
+                <div className="col-span-10 sm:col-span-2">
+                  <input
+                    type="date"
+                    value={p.date}
+                    onChange={(e) =>
+                      setEntries((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, date: e.target.value } : row))
+                      )
+                    }
+                    className="w-full h-8 px-1.5 rounded-lg border border-zinc-300 text-[10.5px]"
+                  />
+                </div>
+
+                <div className="col-span-2 sm:col-span-1 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setEntries((prev) => prev.filter((_, i) => i !== idx))}
+                    className="p-1.5 rounded-lg text-zinc-400 hover:bg-red-50 hover:text-red-600"
+                    title="Remove row"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-200 text-[11px]">
+          <div className="flex items-center gap-3 font-mono">
+            <span className="text-zinc-600">
+              Paid: <strong className="text-emerald-700">{formatINR(totalPaid)}</strong>
+            </span>
+            <span className="text-zinc-600">
+              Due: <strong className={balanceDue > 0.01 ? 'text-red-600' : 'text-zinc-800'}>{formatINR(balanceDue)}</strong>
+            </span>
+          </div>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+              status === 'PAID'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : status === 'PARTIAL'
+                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                : 'bg-red-50 text-red-700 border-red-200'
+            }`}
+          >
+            {status}
+          </span>
+        </div>
+      </div>
+    );
+  };
+
   return (
     <div className="min-h-screen bg-[#faf7f2] p-4 sm:p-6 lg:p-7 space-y-4">
       <div className="max-w-[1600px] mx-auto space-y-4">
@@ -531,7 +771,160 @@ export default function AdminExpenses() {
             const catItems = dateScopedActive.filter((e) => String(e.category_id || '') === cat._id);
             const catSum = catItems.reduce((s, e) => s + Number(e.amount || 0), 0);
             const active = selectedCat === cat._id;
-            return (
+            const renderPaymentEditor = (
+    entries: PaymentEntry[],
+    setEntries: React.Dispatch<React.SetStateAction<PaymentEntry[]>>,
+    totalBill: number
+  ) => {
+    const totalPaid = entries.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    const balanceDue = Math.max(0, totalBill - totalPaid);
+    const status =
+      totalBill > 0 && totalPaid >= totalBill - 0.01
+        ? 'PAID'
+        : totalPaid > 0
+        ? 'PARTIAL'
+        : 'PENDING';
+
+    return (
+      <div className="bg-zinc-50 rounded-2xl p-3.5 border border-zinc-200/80 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <CreditCard className="h-4 w-4 text-orange-600" />
+            <span className="font-bold text-xs text-zinc-800">Payment Entries (Split / Partial Payments)</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEntries((prev) => [...prev, emptyPaymentRow(newDate)])}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-orange-500 hover:bg-orange-600 text-white font-bold text-[11px]"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add Payment
+          </button>
+        </div>
+
+        {entries.length === 0 ? (
+          <p className="text-[11px] text-zinc-500 italic">
+            No payment rows added. Click "+ Add Payment" to add UPI / Bank / Cash entries.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {entries.map((p, idx) => (
+              <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-white p-2 rounded-xl border border-zinc-200">
+                <div className="col-span-4 sm:col-span-3">
+                  <select
+                    value={p.payment_method}
+                    onChange={(e) => {
+                      const mode = e.target.value;
+                      setEntries((prev) =>
+                        prev.map((row, i) =>
+                          i === idx
+                            ? {
+                                ...row,
+                                payment_method: mode,
+                                txn_id: mode === 'cash' ? 'Cash' : row.txn_id === 'Cash' ? '' : row.txn_id,
+                              }
+                            : row
+                        )
+                      );
+                    }}
+                    className="w-full h-8 px-2 rounded-lg border border-zinc-300 bg-white text-[11px] font-semibold"
+                  >
+                    {PAYMENT_MODES.map((m) => (
+                      <option key={m.value} value={m.value}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="col-span-4 sm:col-span-3">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="Amount ₹"
+                    value={p.amount}
+                    onChange={(e) =>
+                      setEntries((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, amount: e.target.value } : row))
+                      )
+                    }
+                    className="w-full h-8 px-2.5 rounded-lg border border-zinc-300 font-mono text-[11px]"
+                  />
+                </div>
+
+                <div className="col-span-4 sm:col-span-3">
+                  <input
+                    type="text"
+                    readOnly={p.payment_method === 'cash'}
+                    placeholder={p.payment_method === 'cash' ? 'Cash' : 'Txn ID / UTR'}
+                    value={p.payment_method === 'cash' ? 'Cash' : p.txn_id}
+                    onChange={(e) =>
+                      setEntries((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, txn_id: e.target.value } : row))
+                      )
+                    }
+                    className={`w-full h-8 px-2.5 rounded-lg border font-mono text-[11px] ${
+                      p.payment_method === 'cash'
+                        ? 'border-zinc-200 bg-zinc-100 text-zinc-600 font-bold'
+                        : 'border-zinc-300 bg-white'
+                    }`}
+                  />
+                </div>
+
+                <div className="col-span-10 sm:col-span-2">
+                  <input
+                    type="date"
+                    value={p.date}
+                    onChange={(e) =>
+                      setEntries((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, date: e.target.value } : row))
+                      )
+                    }
+                    className="w-full h-8 px-1.5 rounded-lg border border-zinc-300 text-[10.5px]"
+                  />
+                </div>
+
+                <div className="col-span-2 sm:col-span-1 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setEntries((prev) => prev.filter((_, i) => i !== idx))}
+                    className="p-1.5 rounded-lg text-zinc-400 hover:bg-red-50 hover:text-red-600"
+                    title="Remove row"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-200 text-[11px]">
+          <div className="flex items-center gap-3 font-mono">
+            <span className="text-zinc-600">
+              Paid: <strong className="text-emerald-700">{formatINR(totalPaid)}</strong>
+            </span>
+            <span className="text-zinc-600">
+              Due: <strong className={balanceDue > 0.01 ? 'text-red-600' : 'text-zinc-800'}>{formatINR(balanceDue)}</strong>
+            </span>
+          </div>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+              status === 'PAID'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : status === 'PARTIAL'
+                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                : 'bg-red-50 text-red-700 border-red-200'
+            }`}
+          >
+            {status}
+          </span>
+        </div>
+      </div>
+    );
+  };
+
+  return (
               <button
                 key={cat._id}
                 type="button"
@@ -584,103 +977,125 @@ export default function AdminExpenses() {
         </div>
 
         {/* QUICK ADD INLINE BAR (DITTO LIKE SCREENSHOT) */}
-        <form
-          onSubmit={handleQuickAdd}
-          className="bg-[#fdf6ed] border border-orange-200/80 rounded-2xl p-2 flex flex-wrap lg:flex-nowrap items-center gap-2 shadow-2xs"
-        >
-          <button
-            type="submit"
-            disabled={adding}
-            title="Add expense"
-            className="h-8 w-8 rounded-xl flex items-center justify-center text-orange-600 hover:bg-orange-100 shrink-0 transition-colors"
-          >
-            <Plus className="h-4 w-4" />
-          </button>
+        <form onSubmit={handleQuickAdd} className="space-y-2">
+          <div className="bg-[#fdf6ed] border border-orange-200/80 rounded-2xl p-2 flex flex-wrap lg:flex-nowrap items-center gap-2 shadow-2xs">
+            <button
+              type="submit"
+              disabled={adding}
+              title="Add expense"
+              className="h-8 w-8 rounded-xl flex items-center justify-center text-orange-600 hover:bg-orange-100 shrink-0 transition-colors"
+            >
+              <Plus className="h-4 w-4" />
+            </button>
 
-          <select
-            value={newCatId}
-            onChange={(e) => setNewCatId(e.target.value)}
-            className="h-8 px-2.5 rounded-xl bg-white/90 border border-orange-200/60 text-xs font-medium text-zinc-700 focus:outline-none min-w-[140px]"
-          >
-            <option value="auto">Auto Category</option>
-            {categories.map((c) => (
-              <option key={c._id} value={c._id}>
-                {c.name}
-              </option>
-            ))}
-            <option value="uncategorized">Uncategorized</option>
-          </select>
+            <select
+              value={newCatId}
+              onChange={(e) => setNewCatId(e.target.value)}
+              className="h-8 px-2.5 rounded-xl bg-white/90 border border-orange-200/60 text-xs font-medium text-zinc-700 focus:outline-none min-w-[130px]"
+            >
+              <option value="auto">Auto Category</option>
+              {categories.map((c) => (
+                <option key={c._id} value={c._id}>
+                  {c.name}
+                </option>
+              ))}
+              <option value="uncategorized">Uncategorized</option>
+            </select>
 
-          <input
-            type="text"
-            placeholder="New expense... press Enter"
-            value={newTitle}
-            onChange={(e) => setNewTitle(e.target.value)}
-            className="flex-1 min-w-[180px] h-8 px-3 rounded-xl bg-white/80 border border-orange-200/50 text-xs text-zinc-800 placeholder:text-zinc-400 focus:outline-none focus:bg-white"
-          />
+            <input
+              type="text"
+              placeholder="New expense... press Enter"
+              value={newTitle}
+              onChange={(e) => setNewTitle(e.target.value)}
+              className="flex-1 min-w-[160px] h-8 px-3 rounded-xl bg-white/80 border border-orange-200/50 text-xs text-zinc-800 placeholder:text-zinc-400 focus:outline-none focus:bg-white"
+            />
 
-          <input
-            type="number"
-            min="0"
-            step="0.01"
-            placeholder="₹ Amount"
-            value={newAmount}
-            onChange={(e) => setNewAmount(e.target.value)}
-            className="w-28 h-8 px-3 rounded-xl bg-white/80 border border-orange-200/50 text-xs font-mono font-bold text-zinc-800 placeholder:text-zinc-400 focus:outline-none focus:bg-white"
-          />
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              placeholder="₹ Amount"
+              value={newAmount}
+              onChange={(e) => setNewAmount(e.target.value)}
+              className="w-24 h-8 px-2.5 rounded-xl bg-white/80 border border-orange-200/50 text-xs font-mono font-bold text-zinc-800 placeholder:text-zinc-400 focus:outline-none focus:bg-white"
+            />
 
-          <select
-            value={newMode}
-            onChange={(e) => {
-              const m = e.target.value;
-              setNewMode(m);
-              if (m === 'cash') setNewTxnId('Cash');
-              else if (newTxnId === 'Cash') setNewTxnId('');
-            }}
-            className="h-8 px-2.5 rounded-xl bg-white/90 border border-orange-200/60 text-xs font-medium text-zinc-700 focus:outline-none"
-          >
-            {PAYMENT_MODES.map((m) => (
-              <option key={m.value} value={m.value}>
-                {m.label}
-              </option>
-            ))}
-          </select>
+            <select
+              value={newPayType}
+              onChange={(e) => {
+                const v = e.target.value as 'paid' | 'pending' | 'split';
+                setNewPayType(v);
+                if (v === 'split' && newPayments.length === 0) {
+                  setNewPayments([emptyPaymentRow(newDate)]);
+                }
+              }}
+              className="h-8 px-2 rounded-xl bg-white/90 border border-orange-200/60 text-xs font-semibold text-zinc-700 focus:outline-none"
+            >
+              <option value="paid">Paid</option>
+              <option value="pending">Pending</option>
+              <option value="split">+ Split Pay</option>
+            </select>
 
-          <input
-            type="text"
-            readOnly={newMode === 'cash'}
-            placeholder={newMode === 'cash' ? 'Cash' : 'Txn ID (optional)'}
-            value={newMode === 'cash' ? 'Cash' : newTxnId}
-            onChange={(e) => setNewTxnId(e.target.value)}
-            className={`w-32 h-8 px-2.5 rounded-xl border text-xs font-mono focus:outline-none ${
-              newMode === 'cash'
-                ? 'bg-zinc-100/80 border-zinc-200 text-zinc-500 font-bold'
-                : 'bg-white/80 border-orange-200/50 text-zinc-800 focus:bg-white'
-            }`}
-          />
+            {newPayType === 'paid' && (
+              <>
+                <select
+                  value={newMode}
+                  onChange={(e) => {
+                    const m = e.target.value;
+                    setNewMode(m);
+                    if (m === 'cash') setNewTxnId('Cash');
+                    else if (newTxnId === 'Cash') setNewTxnId('');
+                  }}
+                  className="h-8 px-2 rounded-xl bg-white/90 border border-orange-200/60 text-xs font-medium text-zinc-700 focus:outline-none"
+                >
+                  {PAYMENT_MODES.map((m) => (
+                    <option key={m.value} value={m.value}>
+                      {m.label}
+                    </option>
+                  ))}
+                </select>
 
-          <input
-            type="text"
-            placeholder="Details (optional)"
-            value={newDetails}
-            onChange={(e) => setNewDetails(e.target.value)}
-            className="flex-1 min-w-[140px] h-8 px-3 rounded-xl bg-white/80 border border-orange-200/50 text-xs text-zinc-800 placeholder:text-zinc-400 focus:outline-none focus:bg-white"
-          />
+                <input
+                  type="text"
+                  readOnly={newMode === 'cash'}
+                  placeholder={newMode === 'cash' ? 'Cash' : 'Txn ID'}
+                  value={newMode === 'cash' ? 'Cash' : newTxnId}
+                  onChange={(e) => setNewTxnId(e.target.value)}
+                  className={`w-28 h-8 px-2.5 rounded-xl border text-xs font-mono focus:outline-none ${
+                    newMode === 'cash'
+                      ? 'bg-zinc-100/80 border-zinc-200 text-zinc-500 font-bold'
+                      : 'bg-white/80 border-orange-200/50 text-zinc-800 focus:bg-white'
+                  }`}
+                />
+              </>
+            )}
 
-          <input
-            type="date"
-            value={newDate}
-            onChange={(e) => setNewDate(e.target.value)}
-            className="h-8 px-2.5 rounded-xl bg-white/90 border border-orange-200/60 text-xs text-zinc-700 focus:outline-none"
-          />
+            <input
+              type="text"
+              placeholder="Details (optional)"
+              value={newDetails}
+              onChange={(e) => setNewDetails(e.target.value)}
+              className="flex-1 min-w-[120px] h-8 px-3 rounded-xl bg-white/80 border border-orange-200/50 text-xs text-zinc-800 placeholder:text-zinc-400 focus:outline-none focus:bg-white"
+            />
 
-          <button
-            type="submit"
-            disabled={adding}
-            className="text-[11px] font-semibold text-zinc-500 hover:text-orange-700 px-2 whitespace-nowrap"
-          >
-            {adding ? 'Saving...' : 'Enter to save'}
-          </button>
+            <input
+              type="date"
+              value={newDate}
+              onChange={(e) => setNewDate(e.target.value)}
+              className="h-8 px-2 rounded-xl bg-white/90 border border-orange-200/60 text-xs text-zinc-700 focus:outline-none"
+            />
+
+            <button
+              type="submit"
+              disabled={adding}
+              className="text-[11px] font-semibold text-zinc-500 hover:text-orange-700 px-2 whitespace-nowrap"
+            >
+              {adding ? 'Saving...' : 'Enter to save'}
+            </button>
+          </div>
+
+          {newPayType === 'split' &&
+            renderPaymentEditor(newPayments, setNewPayments, Number(newAmount || 0))}
         </form>
 
         {/* FILTER BAR: MODE TABS + HIGHLIGHTED + DATE FILTER + AMOUNT FILTER + SEARCH */}
@@ -816,7 +1231,160 @@ export default function AdminExpenses() {
               const isExpanded = Boolean(expandedCats[sec.key]);
               const pct = totalExpenseAmount > 0 ? Math.round((sec.total / totalExpenseAmount) * 100) : 0;
 
-              return (
+              const renderPaymentEditor = (
+    entries: PaymentEntry[],
+    setEntries: React.Dispatch<React.SetStateAction<PaymentEntry[]>>,
+    totalBill: number
+  ) => {
+    const totalPaid = entries.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    const balanceDue = Math.max(0, totalBill - totalPaid);
+    const status =
+      totalBill > 0 && totalPaid >= totalBill - 0.01
+        ? 'PAID'
+        : totalPaid > 0
+        ? 'PARTIAL'
+        : 'PENDING';
+
+    return (
+      <div className="bg-zinc-50 rounded-2xl p-3.5 border border-zinc-200/80 space-y-2.5">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <CreditCard className="h-4 w-4 text-orange-600" />
+            <span className="font-bold text-xs text-zinc-800">Payment Entries (Split / Partial Payments)</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setEntries((prev) => [...prev, emptyPaymentRow(newDate)])}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-orange-500 hover:bg-orange-600 text-white font-bold text-[11px]"
+          >
+            <Plus className="h-3.5 w-3.5" /> Add Payment
+          </button>
+        </div>
+
+        {entries.length === 0 ? (
+          <p className="text-[11px] text-zinc-500 italic">
+            No payment rows added. Click "+ Add Payment" to add UPI / Bank / Cash entries.
+          </p>
+        ) : (
+          <div className="space-y-2">
+            {entries.map((p, idx) => (
+              <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-white p-2 rounded-xl border border-zinc-200">
+                <div className="col-span-4 sm:col-span-3">
+                  <select
+                    value={p.payment_method}
+                    onChange={(e) => {
+                      const mode = e.target.value;
+                      setEntries((prev) =>
+                        prev.map((row, i) =>
+                          i === idx
+                            ? {
+                                ...row,
+                                payment_method: mode,
+                                txn_id: mode === 'cash' ? 'Cash' : row.txn_id === 'Cash' ? '' : row.txn_id,
+                              }
+                            : row
+                        )
+                      );
+                    }}
+                    className="w-full h-8 px-2 rounded-lg border border-zinc-300 bg-white text-[11px] font-semibold"
+                  >
+                    {PAYMENT_MODES.map((m) => (
+                      <option key={m.value} value={m.value}>
+                        {m.label}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="col-span-4 sm:col-span-3">
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    placeholder="Amount ₹"
+                    value={p.amount}
+                    onChange={(e) =>
+                      setEntries((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, amount: e.target.value } : row))
+                      )
+                    }
+                    className="w-full h-8 px-2.5 rounded-lg border border-zinc-300 font-mono text-[11px]"
+                  />
+                </div>
+
+                <div className="col-span-4 sm:col-span-3">
+                  <input
+                    type="text"
+                    readOnly={p.payment_method === 'cash'}
+                    placeholder={p.payment_method === 'cash' ? 'Cash' : 'Txn ID / UTR'}
+                    value={p.payment_method === 'cash' ? 'Cash' : p.txn_id}
+                    onChange={(e) =>
+                      setEntries((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, txn_id: e.target.value } : row))
+                      )
+                    }
+                    className={`w-full h-8 px-2.5 rounded-lg border font-mono text-[11px] ${
+                      p.payment_method === 'cash'
+                        ? 'border-zinc-200 bg-zinc-100 text-zinc-600 font-bold'
+                        : 'border-zinc-300 bg-white'
+                    }`}
+                  />
+                </div>
+
+                <div className="col-span-10 sm:col-span-2">
+                  <input
+                    type="date"
+                    value={p.date}
+                    onChange={(e) =>
+                      setEntries((prev) =>
+                        prev.map((row, i) => (i === idx ? { ...row, date: e.target.value } : row))
+                      )
+                    }
+                    className="w-full h-8 px-1.5 rounded-lg border border-zinc-300 text-[10.5px]"
+                  />
+                </div>
+
+                <div className="col-span-2 sm:col-span-1 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setEntries((prev) => prev.filter((_, i) => i !== idx))}
+                    className="p-1.5 rounded-lg text-zinc-400 hover:bg-red-50 hover:text-red-600"
+                    title="Remove row"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-zinc-200 text-[11px]">
+          <div className="flex items-center gap-3 font-mono">
+            <span className="text-zinc-600">
+              Paid: <strong className="text-emerald-700">{formatINR(totalPaid)}</strong>
+            </span>
+            <span className="text-zinc-600">
+              Due: <strong className={balanceDue > 0.01 ? 'text-red-600' : 'text-zinc-800'}>{formatINR(balanceDue)}</strong>
+            </span>
+          </div>
+          <span
+            className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+              status === 'PAID'
+                ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                : status === 'PARTIAL'
+                ? 'bg-amber-50 text-amber-800 border-amber-200'
+                : 'bg-red-50 text-red-700 border-red-200'
+            }`}
+          >
+            {status}
+          </span>
+        </div>
+      </div>
+    );
+  };
+
+  return (
                 <div
                   key={sec.key}
                   className={`bg-white rounded-2xl border border-zinc-200/80 border-l-4 ${c.border} shadow-2xs overflow-hidden`}
@@ -885,7 +1453,7 @@ export default function AdminExpenses() {
                               <th className="py-2.5 px-4 w-10">#</th>
                               <th className="py-2.5 px-3">Expense</th>
                               <th className="py-2.5 px-3">Amount (₹)</th>
-                              <th className="py-2.5 px-3">Mode / Txn ID</th>
+                              <th className="py-2.5 px-3">Payments &amp; Txn IDs</th>
                               <th className="py-2.5 px-3">Details</th>
                               <th className="py-2.5 px-3">Category</th>
                               <th className="py-2.5 px-3">Date</th>
@@ -965,14 +1533,60 @@ export default function AdminExpenses() {
                                   )}
                                 </td>
 
-                                {/* MODE / TXN */}
-                                <td className="py-2.5 px-3 whitespace-nowrap">
-                                  <span className="inline-block px-2 py-0.5 rounded bg-zinc-100 text-zinc-700 font-semibold text-[11px] mr-1.5">
-                                    {modeLabel(exp.payment_method)}
-                                  </span>
-                                  <span className="font-mono text-[11px] text-zinc-500">
-                                    {exp.payment_method === 'cash' ? 'Cash' : exp.txn_id || '—'}
-                                  </span>
+                                {/* PAYMENTS & TXN IDS */}
+                                <td className="py-2.5 px-3">
+                                  <div className="space-y-1">
+                                    {(() => {
+                                      const hasPaymentsArray = Array.isArray(exp.payments) && exp.payments.length > 0;
+                                      const paid = exp.paid_amount !== undefined ? Number(exp.paid_amount) : 0;
+                                      const total = Number(exp.amount || 0);
+                                      const status =
+                                        exp.payment_status ||
+                                        (paid >= total && total > 0 ? 'paid' : paid > 0 ? 'partial' : 'pending');
+                                      const badgeCls =
+                                        status === 'paid'
+                                          ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                                          : status === 'partial'
+                                          ? 'bg-amber-50 text-amber-800 border-amber-200'
+                                          : 'bg-red-50 text-red-700 border-red-200';
+                                      return (
+                                        <>
+                                          <div className="flex items-center gap-1.5">
+                                            <span className={`px-2 py-0.5 rounded-full text-[10px] font-bold uppercase border ${badgeCls}`}>
+                                              {status}
+                                            </span>
+                                            <span className="font-mono text-[10.5px] text-zinc-700">
+                                              {formatINR(paid)} / {formatINR(total)}
+                                            </span>
+                                          </div>
+                                          {hasPaymentsArray ? (
+                                            <div className="space-y-0.5">
+                                              {exp.payments!.map((p, i) => (
+                                                <div
+                                                  key={p._id || i}
+                                                  className="text-[10px] font-mono text-zinc-600 bg-zinc-50 border border-zinc-200/70 rounded px-1.5 py-0.5 whitespace-nowrap"
+                                                >
+                                                  {formatINR(Number(p.amount))} · {modeLabel(p.payment_method)} ·{' '}
+                                                  <span className="text-zinc-800 font-semibold">
+                                                    {p.payment_method === 'cash' ? 'Cash' : p.txn_id || 'No Txn ID'}
+                                                  </span>
+                                                </div>
+                                              ))}
+                                            </div>
+                                          ) : (
+                                            <div className="text-[10.5px] text-zinc-500 whitespace-nowrap">
+                                              <span className="inline-block px-1.5 py-0.5 rounded bg-zinc-100 text-zinc-700 font-semibold mr-1">
+                                                {modeLabel(exp.payment_method)}
+                                              </span>
+                                              <span className="font-mono">
+                                                {exp.payment_method === 'cash' ? 'Cash' : exp.txn_id || '—'}
+                                              </span>
+                                            </div>
+                                          )}
+                                        </>
+                                      );
+                                    })()}
+                                  </div>
                                 </td>
 
                                 {/* DETAILS */}
@@ -1045,6 +1659,17 @@ export default function AdminExpenses() {
                                   <div className="inline-flex items-center gap-1">
                                     <button
                                       type="button"
+                                      onClick={() => {
+                                        setPayModalExp(exp);
+                                        setPayModalEntries([emptyPaymentRow()]);
+                                      }}
+                                      className="inline-flex items-center gap-0.5 px-2 py-1 rounded-lg text-[10.5px] font-bold bg-amber-50 text-amber-800 border border-amber-200 hover:bg-amber-100"
+                                      title="Add / View Payments"
+                                    >
+                                      <Plus className="h-3 w-3" /> Pay
+                                    </button>
+                                    <button
+                                      type="button"
                                       onClick={() => handleToggleHighlight(exp)}
                                       className={`p-1.5 rounded-lg transition-colors ${
                                         exp.is_highlighted
@@ -1088,6 +1713,92 @@ export default function AdminExpenses() {
           </div>
         )}
       </div>
+
+      {/* ADD / VIEW PAYMENTS MODAL */}
+      {payModalExp && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-3xl border border-zinc-200 shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between px-6 py-4 border-b border-zinc-100 bg-zinc-50">
+              <div>
+                <h3 className="text-sm font-black text-zinc-900">
+                  Payments — {payModalExp.title}
+                </h3>
+                <p className="text-[11px] text-zinc-500">
+                  Total Expense: <strong className="font-mono">{formatINR(payModalExp.amount)}</strong> · Paid:{' '}
+                  <strong className="font-mono text-emerald-700">{formatINR(payModalExp.paid_amount || 0)}</strong> · Balance:{' '}
+                  <strong className="font-mono text-red-600">
+                    {formatINR(Math.max(0, Number(payModalExp.amount || 0) - Number(payModalExp.paid_amount || 0)))}
+                  </strong>
+                </p>
+              </div>
+              <button onClick={() => setPayModalExp(null)} className="p-1.5 rounded-lg text-zinc-400 hover:text-zinc-700">
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveExtraPayments} className="overflow-y-auto p-6 space-y-4 text-xs">
+              {Array.isArray(payModalExp.payments) && payModalExp.payments.length > 0 && (
+                <div className="space-y-2">
+                  <p className="font-bold text-zinc-700">Recorded Payments ({payModalExp.payments.length})</p>
+                  <div className="space-y-1.5">
+                    {payModalExp.payments.map((p, i) => (
+                      <div key={p._id || i} className="flex items-center justify-between bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2">
+                        <div className="space-y-0.5">
+                          <div className="flex items-center gap-2 font-mono">
+                            <span className="font-black text-emerald-700">{formatINR(Number(p.amount))}</span>
+                            <span className="px-1.5 py-0.5 rounded bg-white border border-zinc-200 text-[10px] font-bold">
+                              {modeLabel(p.payment_method)}
+                            </span>
+                            <span className="text-zinc-700">
+                              {p.payment_method === 'cash' ? 'Cash' : `Txn: ${p.txn_id || '—'}`}
+                            </span>
+                          </div>
+                          <p className="text-[10px] text-zinc-500">
+                            {p.date ? new Date(p.date).toLocaleDateString('en-IN') : ''} · Added by: {p.added_by || 'Admin'}
+                          </p>
+                        </div>
+                        {p._id && (
+                          <button
+                            type="button"
+                            onClick={() => handleDeletePaymentEntry(payModalExp._id, p._id!)}
+                            className="p-1.5 rounded-lg text-zinc-400 hover:bg-red-50 hover:text-red-600"
+                            title="Delete payment entry"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {renderPaymentEditor(
+                payModalEntries,
+                setPayModalEntries,
+                Math.max(0, Number(payModalExp.amount || 0) - Number(payModalExp.paid_amount || 0))
+              )}
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-zinc-100">
+                <button
+                  type="button"
+                  onClick={() => setPayModalExp(null)}
+                  className="px-4 py-2 rounded-xl border border-zinc-200 bg-white font-semibold text-zinc-700"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={paySaving}
+                  className="px-5 py-2 rounded-xl bg-orange-500 hover:bg-orange-600 text-white font-black shadow-sm disabled:opacity-50"
+                >
+                  {paySaving ? 'Saving...' : 'Save Payment(s)'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* ADD / EDIT CATEGORY MODAL */}
       {catModal && (
