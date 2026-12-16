@@ -82,8 +82,9 @@ function BusinessTag({ doc }: { doc: any }) {
 
 export default function AdminInvoices() {
   const { hasPermission } = useAuth();
-  const [activeTab, setActiveTab] = useState<'invoices' | 'creditnotes'>('invoices');
+  const [activeTab, setActiveTab] = useState<'tax' | 'proforma' | 'creditnotes'>('tax');
   const [invoices, setInvoices] = useState<any[]>([]);
+  const [invoiceCounts, setInvoiceCounts] = useState<{ tax: number; proforma: number }>({ tax: 0, proforma: 0 });
   const [creditNotes, setCreditNotes] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const [isRefreshing, setIsRefreshing] = useState(false);
@@ -91,11 +92,13 @@ export default function AdminInvoices() {
   const [statusFilter, setStatusFilter] = useState('all');
   const [isExporting, setIsExporting] = useState(false);
 
-  // Fetch Invoices
+  // Fetch Invoices (Tax or Proforma)
   const fetchInvoices = useCallback(async () => {
     try {
       setIsLoading(true);
-      const params: any = {};
+      const params: any = {
+        invoice_type: activeTab === 'proforma' ? 'proforma' : 'tax',
+      };
       if (searchQuery.trim()) params.search = searchQuery.trim();
       if (statusFilter !== 'all') params.status = statusFilter;
 
@@ -105,12 +108,15 @@ export default function AdminInvoices() {
       } else if (Array.isArray(res)) {
         setInvoices(res);
       }
+      if (res?.counts) {
+        setInvoiceCounts(res.counts);
+      }
     } catch (err: any) {
       toast.error(err.message || 'Failed to load invoices');
     } finally {
       setIsLoading(false);
     }
-  }, [searchQuery, statusFilter]);
+  }, [activeTab, searchQuery, statusFilter]);
 
   // Fetch Credit Notes
   const fetchCreditNotes = useCallback(async () => {
@@ -134,7 +140,7 @@ export default function AdminInvoices() {
   }, [searchQuery, statusFilter]);
 
   useEffect(() => {
-    if (activeTab === 'invoices') {
+    if (activeTab === 'tax' || activeTab === 'proforma') {
       fetchInvoices();
     } else {
       fetchCreditNotes();
@@ -143,7 +149,7 @@ export default function AdminInvoices() {
 
   const handleRefresh = async () => {
     setIsRefreshing(true);
-    if (activeTab === 'invoices') {
+    if (activeTab === 'tax' || activeTab === 'proforma') {
       await fetchInvoices();
     } else {
       await fetchCreditNotes();
@@ -241,17 +247,33 @@ export default function AdminInvoices() {
       <div className="bg-zinc-100 p-1.5 rounded-2xl flex items-center gap-1.5 w-fit border border-zinc-200 shadow-inner">
         <button
           type="button"
-          onClick={() => setActiveTab('invoices')}
+          onClick={() => setActiveTab('tax')}
           className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all duration-200 ${
-            activeTab === 'invoices'
+            activeTab === 'tax'
               ? 'bg-white text-zinc-900 shadow-md border border-zinc-200'
               : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200/50'
           }`}
         >
-          <FileText className="h-4 w-4 text-amber-500" />
-          <span>Invoices</span>
+          <FileText className="h-4 w-4 text-emerald-600" />
+          <span>Tax Invoices (Paid)</span>
           <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 ml-1">
-            {invoices.length}
+            {invoiceCounts.tax}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('proforma')}
+          className={`flex items-center gap-2 px-5 py-2.5 rounded-xl text-sm font-bold transition-all duration-200 ${
+            activeTab === 'proforma'
+              ? 'bg-white text-zinc-900 shadow-md border border-zinc-200'
+              : 'text-zinc-600 hover:text-zinc-900 hover:bg-zinc-200/50'
+          }`}
+        >
+          <Clock className="h-4 w-4 text-amber-500" />
+          <span>Proforma Invoices (COD Pending)</span>
+          <span className="text-[11px] font-mono px-2 py-0.5 rounded-full bg-zinc-100 text-zinc-700 ml-1">
+            {invoiceCounts.proforma}
           </span>
         </button>
 
@@ -277,15 +299,21 @@ export default function AdminInvoices() {
         <div>
           <div className="flex items-center gap-3">
             <h1 className="text-2xl font-black text-zinc-900 tracking-tight">
-              {activeTab === 'invoices' ? 'Invoice Management' : 'Credit Note Management'}
+              {activeTab === 'tax'
+                ? 'Tax Invoice Management'
+                : activeTab === 'proforma'
+                ? 'Proforma Invoices (COD Pending)'
+                : 'Credit Note Management'}
             </h1>
             <span className="text-xs px-2.5 py-1 rounded-full font-bold bg-amber-50 text-amber-800 border border-amber-200">
               FY 26-27 Compliant
             </span>
           </div>
           <p className="text-xs text-zinc-500 mt-1">
-            {activeTab === 'invoices'
-              ? 'View, track, print and manage customer GST tax invoices'
+            {activeTab === 'tax'
+              ? 'Official GST Tax Invoices for paid orders (WW-26-27/xxxxxx)'
+              : activeTab === 'proforma'
+              ? 'Proforma Invoices for unpaid Cash on Delivery orders (WW-PI-26-27/xxxxxx) — auto-converts to Tax Invoice once paid'
               : 'Manage tax reversal credit notes, refund status, and cancellations'}
           </p>
         </div>
@@ -368,7 +396,7 @@ export default function AdminInvoices() {
             className="px-3.5 py-2.5 rounded-2xl bg-zinc-50 border border-zinc-200 text-xs font-bold text-zinc-700 focus:outline-none focus:ring-2 focus:ring-amber-400"
           >
             <option value="all">All Statuses</option>
-            {activeTab === 'invoices' ? (
+            {activeTab === 'tax' || activeTab === 'proforma' ? (
               <>
                 <option value="paid">Paid</option>
                 <option value="issued">Issued / Pending</option>
@@ -392,7 +420,7 @@ export default function AdminInvoices() {
             <div className="h-9 w-9 rounded-full border-3 border-amber-400 border-t-transparent animate-spin" />
             <p className="text-xs font-semibold text-zinc-500">Loading documents...</p>
           </div>
-        ) : activeTab === 'invoices' ? (
+        ) : activeTab === 'tax' || activeTab === 'proforma' ? (
           /* INVOICES TABLE */
           invoices.length === 0 ? (
             <div className="py-20 text-center space-y-3">
