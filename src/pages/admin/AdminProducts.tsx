@@ -48,13 +48,13 @@ export default function AdminProducts() {
   useEffect(()=>{load();},[load]);
   useEffect(()=>{supabase.from('categories').select('id,name').order('name').then(({data})=>setCategories(data??[]));},[]);
 
-  function openCreate(){setEditing(null);setForm(EMPTY);setImgTab('url');setShowForm(true);}
+  function openCreate(){setEditing(null);setForm({...EMPTY, hsn_code: isMotor() ? '8501' : '8509'});setImgTab('url');setShowForm(true);}
   function openEdit(p:Product){
     setEditing(p);
     setForm({name:p.name,slug:p.slug,description:p.description??'',short_description:p.short_description??'',
       price:String(p.price),compare_at_price:p.compare_at_price?String(p.compare_at_price):'',
       imageUrls:(p.images??[]).join('\n'),category_id:p.category_id??'',
-      stock:String(p.stock),sku:p.sku??'',hsn_code:(p as any).hsn_code??'',is_featured:p.is_featured,is_active:p.is_active});
+      stock:String(p.stock),sku:p.sku??'',hsn_code:(p as any).hsn_code || (isMotor() ? '8501' : '8509'),is_featured:p.is_featured,is_active:p.is_active});
     setImgTab('url');setShowForm(true);
   }
 

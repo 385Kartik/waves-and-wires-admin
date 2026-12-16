@@ -105,7 +105,7 @@ export default function AdminRawMaterials() {
   const [form, setForm] = useState({
     name: '',
     sku: '',
-    hsn_code: isMotor() ? '' : '8509',
+    hsn_code: isMotor() ? '8501' : '8509',
     category: 'Motors & Electrical',
     vendor_id: '',
     vendor_name: '',
@@ -113,6 +113,7 @@ export default function AdminRawMaterials() {
     unit: 'pcs',
     unit_price: 0,
     gst_rate: 18,
+    tds_rate: 0,
     stock_qty: 1,
     min_stock: 5,
     last_bill_no: '',
@@ -129,6 +130,7 @@ export default function AdminRawMaterials() {
   const [txQty, setTxQty] = useState(1);
   const [txPrice, setTxPrice] = useState(0);
   const [txGst, setTxGst] = useState(18);
+  const [txTds, setTxTds] = useState(0);
   const [txVendorId, setTxVendorId] = useState('');
   const [txBillNo, setTxBillNo] = useState('');
   const [txDate, setTxDate] = useState(new Date().toISOString().split('T')[0]);
@@ -192,7 +194,7 @@ export default function AdminRawMaterials() {
     setForm({
       name: '',
       sku: '',
-      hsn_code: isMotor() ? '' : '8509',
+      hsn_code: isMotor() ? '8501' : '8509',
       category: 'Motors & Electrical',
       vendor_id: vendors[0]?._id || '',
       vendor_name: vendors[0]?.vendor_name || '',
@@ -200,6 +202,7 @@ export default function AdminRawMaterials() {
       unit: 'pcs',
       unit_price: 0,
       gst_rate: 18,
+      tds_rate: 0,
       stock_qty: 1,
       min_stock: 5,
       last_bill_no: '',
@@ -216,7 +219,7 @@ export default function AdminRawMaterials() {
     setForm({
       name: m.name,
       sku: m.sku || '',
-      hsn_code: m.hsn_code || (isMotor() ? '' : '8509'),
+      hsn_code: m.hsn_code || (isMotor() ? '8501' : '8509'),
       category: m.category || 'Raw Material',
       vendor_id: m.vendor_id || '',
       vendor_name: m.vendor_name || '',
@@ -224,6 +227,7 @@ export default function AdminRawMaterials() {
       unit: m.unit || 'pcs',
       unit_price: Number(m.unit_price || 0),
       gst_rate: Number(m.gst_rate ?? 18),
+      tds_rate: 0,
       stock_qty: Number(m.stock_qty || 0),
       min_stock: Number(m.min_stock ?? 5),
       last_bill_no: m.last_bill_no || '',
@@ -285,6 +289,7 @@ export default function AdminRawMaterials() {
           quantity: form.stock_qty,
           unit_price: form.unit_price,
           gst_rate: form.gst_rate,
+          tds_rate: form.tds_rate,
           vendor_id: form.vendor_id || undefined,
           vendor_name: form.vendor_name,
           vendor_business_name: form.vendor_business_name,
@@ -317,6 +322,7 @@ export default function AdminRawMaterials() {
     setTxQty(1);
     setTxPrice(Number(material.unit_price || 0));
     setTxGst(Number(material.gst_rate ?? 18));
+    setTxTds(0);
     setTxVendorId(material.vendor_id || '');
     setTxBillNo('');
     setTxDate(today);
@@ -338,6 +344,7 @@ export default function AdminRawMaterials() {
           quantity: txQty,
           unit_price: txPrice,
           gst_rate: txGst,
+          tds_rate: txTds,
           vendor_id: txVendorId || undefined,
           bill_number: txBillNo,
           date: txDate,
@@ -441,10 +448,11 @@ export default function AdminRawMaterials() {
     toast.success('Exported raw materials CSV');
   };
 
-  const initialPreviewTotal = (() => {
-    const base = Number(form.stock_qty || 0) * Number(form.unit_price || 0);
-    return base + (base * Number(form.gst_rate || 0)) / 100;
-  })();
+  const initialPreviewBase = Number(form.stock_qty || 0) * Number(form.unit_price || 0);
+  const initialPreviewGst = (initialPreviewBase * Number(form.gst_rate || 0)) / 100;
+  const initialPreviewTds = (initialPreviewBase * Number(form.tds_rate || 0)) / 100;
+  const initialPreviewTotal = initialPreviewBase + initialPreviewGst;
+  const initialPreviewNetPayable = Math.max(0, initialPreviewTotal - initialPreviewTds);
 
   const renderPaymentEditor = (
     entries: PaymentEntry[],
@@ -1251,9 +1259,33 @@ export default function AdminRawMaterials() {
                 </div>
 
                 {!editingId && (
-                  <div className="col-span-2 sm:col-span-4 flex items-center justify-between pt-2 border-t border-zinc-200 text-xs">
-                    <span className="font-semibold text-zinc-600">Total Purchase Cost (incl. GST):</span>
-                    <span className="font-mono font-black text-base text-red-700">{formatINR(initialPreviewTotal)}</span>
+                  <div className="col-span-2 sm:col-span-4 space-y-2 pt-2 border-t border-zinc-200 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="font-bold text-zinc-700">TDS Deduction (Sec 194C):</span>
+                      <select
+                        value={form.tds_rate}
+                        onChange={(e) => setForm((p) => ({ ...p, tds_rate: Number(e.target.value) }))}
+                        className="h-8 px-2.5 rounded-lg border border-zinc-300 bg-white text-[11px] font-semibold"
+                      >
+                        <option value={0}>0% (No TDS)</option>
+                        <option value={1}>1% (Sec 194C — Individual/HUF)</option>
+                        <option value={2}>2% (Sec 194C — Company/Firm)</option>
+                      </select>
+                    </div>
+                    <div className="flex items-center justify-between">
+                      <span className="font-semibold text-zinc-600">Total Bill (incl. GST):</span>
+                      <span className="font-mono font-bold text-zinc-800">{formatINR(initialPreviewTotal)}</span>
+                    </div>
+                    {initialPreviewTds > 0 && (
+                      <div className="flex items-center justify-between text-amber-700">
+                        <span className="font-semibold">Less: TDS 194C ({form.tds_rate}% on base):</span>
+                        <span className="font-mono font-bold">-{formatINR(initialPreviewTds)}</span>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between">
+                      <span className="font-bold text-zinc-800">Net Payable to Vendor:</span>
+                      <span className="font-mono font-black text-base text-red-700">{formatINR(initialPreviewNetPayable)}</span>
+                    </div>
                   </div>
                 )}
               </div>
@@ -1278,12 +1310,20 @@ export default function AdminRawMaterials() {
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-zinc-700 mb-1">HSN Code</label>
+                  <label className="block font-bold text-zinc-700 mb-1">HSN / SAC Code</label>
                   <input
+                    list="hsn-sac-presets"
+                    placeholder="8509 / 8501 / 9984 / 9983"
                     value={form.hsn_code}
                     onChange={(e) => setForm((p) => ({ ...p, hsn_code: e.target.value }))}
                     className="w-full h-9 px-3 rounded-xl border border-zinc-300 font-mono"
                   />
+                  <datalist id="hsn-sac-presets">
+                    <option value="8509">8509 — Electric Coconut Scraper</option>
+                    <option value="8501">8501 — Electric Motor</option>
+                    <option value="9984">9984 — WhatsApp API / Telecom</option>
+                    <option value="9983">9983 — Other Services / IT</option>
+                  </datalist>
                 </div>
               </div>
 
@@ -1298,7 +1338,7 @@ export default function AdminRawMaterials() {
                 />
               </div>
 
-              {!editingId && renderPaymentEditor(formPayments, setFormPayments, initialPreviewTotal)}
+              {!editingId && renderPaymentEditor(formPayments, setFormPayments, initialPreviewNetPayable)}
 
               <div className="flex justify-end gap-2.5 pt-3 border-t border-zinc-100">
                 <button
@@ -1369,7 +1409,7 @@ export default function AdminRawMaterials() {
               </div>
 
               {txModal.mode === 'restock' && (
-                <div className="grid grid-cols-2 gap-3">
+                <div className="grid grid-cols-3 gap-3">
                   <div>
                     <label className="block font-bold text-zinc-700 mb-1">Vendor</label>
                     <select
@@ -1393,6 +1433,18 @@ export default function AdminRawMaterials() {
                       {[0, 5, 12, 18, 28].map((g) => (
                         <option key={g} value={g}>{g}%</option>
                       ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block font-bold text-zinc-700 mb-1">TDS (194C)</label>
+                    <select
+                      value={txTds}
+                      onChange={(e) => setTxTds(Number(e.target.value))}
+                      className="w-full h-9 px-3 rounded-xl border border-zinc-300 bg-white"
+                    >
+                      <option value={0}>0%</option>
+                      <option value={1}>1% (194C)</option>
+                      <option value={2}>2% (194C)</option>
                     </select>
                   </div>
                 </div>
@@ -1431,17 +1483,37 @@ export default function AdminRawMaterials() {
                 />
               </div>
 
-              <div className="bg-zinc-50 rounded-xl p-3 flex items-center justify-between border border-zinc-200">
-                <span className="font-semibold text-zinc-600">
-                  {txModal.mode === 'restock' ? 'Total Purchase Amount:' : 'Total Used Value:'}
-                </span>
-                <span className={`font-mono font-black text-sm ${txModal.mode === 'restock' ? 'text-red-700' : 'text-blue-700'}`}>
-                  {formatINR(txQty * txPrice * (1 + txGst / 100))}
-                </span>
+              <div className="bg-zinc-50 rounded-xl p-3 space-y-1 border border-zinc-200">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-zinc-600">
+                    {txModal.mode === 'restock' ? 'Total Bill (incl. GST):' : 'Total Used Value:'}
+                  </span>
+                  <span className={`font-mono font-black text-sm ${txModal.mode === 'restock' ? 'text-red-700' : 'text-blue-700'}`}>
+                    {formatINR(txQty * txPrice * (1 + txGst / 100))}
+                  </span>
+                </div>
+                {txModal.mode === 'restock' && txTds > 0 && (
+                  <>
+                    <div className="flex items-center justify-between text-amber-700">
+                      <span className="font-semibold">Less TDS 194C ({txTds}%):</span>
+                      <span className="font-mono font-bold">-{formatINR((txQty * txPrice * txTds) / 100)}</span>
+                    </div>
+                    <div className="flex items-center justify-between border-t border-zinc-200 pt-1">
+                      <span className="font-bold text-zinc-800">Net Payable:</span>
+                      <span className="font-mono font-black text-sm text-red-700">
+                        {formatINR(Math.max(0, txQty * txPrice * (1 + txGst / 100) - (txQty * txPrice * txTds) / 100))}
+                      </span>
+                    </div>
+                  </>
+                )}
               </div>
 
               {txModal.mode === 'restock' &&
-                renderPaymentEditor(txPayments, setTxPayments, txQty * txPrice * (1 + txGst / 100))}
+                renderPaymentEditor(
+                  txPayments,
+                  setTxPayments,
+                  Math.max(0, txQty * txPrice * (1 + txGst / 100) - (txQty * txPrice * txTds) / 100)
+                )}
 
               <div className="flex justify-end gap-2 pt-2">
                 <button
