@@ -574,7 +574,7 @@ export default function AdminRawMaterials() {
 
                 <div className="flex items-center gap-2">
                   <span className="text-[10.5px] font-bold text-zinc-500 whitespace-nowrap">
-                    Kiske Account Se Gaya?
+                    Paid From Account
                   </span>
                   {paymentAccounts.length > 0 && !p.isNewPaidBy ? (
                     <select
@@ -1109,7 +1109,7 @@ export default function AdminRawMaterials() {
                 <h2 className="text-base font-black text-zinc-900">
                   {editingId ? `Edit Raw Material — ${form.name}` : 'Add New Raw Material / Purchase'}
                 </h2>
-                <p className="text-[11px] text-zinc-500">Vendor se aaya hua saaman, quantity, rate, GST aur payment add karo</p>
+                <p className="text-[11px] text-zinc-500">Add vendor purchase details, quantity, rate, GST &amp; payments</p>
               </div>
               <button onClick={() => setModalOpen(false)} className="p-2 rounded-xl hover:bg-zinc-200/70 text-zinc-500">
                 <X className="h-4 w-4" />
@@ -1137,7 +1137,7 @@ export default function AdminRawMaterials() {
                     </select>
                     {selectedExistingId !== '__new__' && (
                       <p className="text-[11px] text-emerald-700 font-semibold mt-1">
-                        Existing material selected — purchase &amp; stock isi item me add hoga (duplicate entry nahi banegi).
+                        Existing material selected — purchase &amp; stock will be added to this item (no duplicate entry).
                       </p>
                     )}
                   </div>
@@ -1160,7 +1160,7 @@ export default function AdminRawMaterials() {
               </div>
 
               <div>
-                <label className="block font-bold text-zinc-700 mb-1">Kis Vendor Se Aaya? (Select Vendor)</label>
+                <label className="block font-bold text-zinc-700 mb-1">Vendor / Supplier</label>
                 <select
                   value={form.vendor_id}
                   onChange={(e) => {
