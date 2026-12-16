@@ -11,6 +11,8 @@ interface PaymentEntry {
   payment_method: string;
   amount: number | string;
   txn_id: string;
+  paid_by: string;
+  isNewPaidBy?: boolean;
   date: string;
   added_by?: string;
 }
@@ -129,6 +131,8 @@ const emptyPaymentRow = (dateStr?: string): PaymentEntry => ({
   payment_method: 'upi',
   amount: '',
   txn_id: '',
+  paid_by: '',
+  isNewPaidBy: false,
   date: dateStr || new Date().toISOString().split('T')[0],
 });
 
@@ -150,6 +154,7 @@ const formatStamp = (d: string) => {
 export default function AdminExpenses() {
   const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [expenses, setExpenses] = useState<ExpenseItem[]>([]);
+  const [paymentAccounts, setPaymentAccounts] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Filters
@@ -171,6 +176,8 @@ export default function AdminExpenses() {
   const [newAmount, setNewAmount] = useState('');
   const [newMode, setNewMode] = useState('upi');
   const [newTxnId, setNewTxnId] = useState('');
+  const [newPaidBy, setNewPaidBy] = useState('');
+  const [isNewQuickPaidBy, setIsNewQuickPaidBy] = useState(false);
   const [newDetails, setNewDetails] = useState('');
   const [newDate, setNewDate] = useState(new Date().toISOString().split('T')[0]);
   const [newPayType, setNewPayType] = useState<'paid' | 'pending' | 'split'>('paid');
@@ -186,6 +193,7 @@ export default function AdminExpenses() {
     payment_method: string;
     amount: string;
     txn_id: string;
+    paid_by: string;
     date: string;
   } | null>(null);
 
@@ -210,6 +218,9 @@ export default function AdminExpenses() {
       const exps: ExpenseItem[] = Array.isArray(res?.data?.expenses) ? res.data.expenses : [];
       setCategories(cats);
       setExpenses(exps);
+      if (Array.isArray(res?.data?.payment_accounts)) {
+        setPaymentAccounts(res.data.payment_accounts);
+      }
     } catch (err: any) {
       toast.error(err.message || 'Failed to load expenses');
     } finally {
@@ -344,18 +355,20 @@ export default function AdminExpenses() {
         payment_method: p.payment_method,
         amount: Number(p.amount),
         txn_id: p.payment_method === 'cash' ? 'Cash' : (p.txn_id || '').trim(),
+        paid_by: (p.paid_by || '').trim(),
         date: p.date || new Date().toISOString().split('T')[0],
       }));
 
   const handleQuickAdd = async (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!newTitle.trim()) {
-      toast.error('Expense name likho');
+      toast.error('Expense name is required');
       return;
     }
-    const amt = Number(newAmount);
+    const splitSum = newPayments.reduce((s, p) => s + Number(p.amount || 0), 0);
+    const amt = newPayType === 'split' && !Number(newAmount) ? splitSum : Number(newAmount);
     if (!amt || amt <= 0) {
-      toast.error('Valid amount (> 0) daalo');
+      toast.error('Enter a valid amount (> 0)');
       return;
     }
 
@@ -366,6 +379,7 @@ export default function AdminExpenses() {
           payment_method: newMode,
           amount: amt,
           txn_id: newMode === 'cash' ? 'Cash' : newTxnId.trim(),
+          paid_by: newPaidBy.trim(),
           date: newDate,
         },
       ];
@@ -389,6 +403,8 @@ export default function AdminExpenses() {
       setNewTitle('');
       setNewAmount('');
       setNewTxnId('');
+      setNewPaidBy('');
+      setIsNewQuickPaidBy(false);
       setNewDetails('');
       setNewPayType('paid');
       setNewPayments([]);
@@ -453,6 +469,7 @@ export default function AdminExpenses() {
           payment_method: editingPayment.payment_method,
           amount: amt,
           txn_id: editingPayment.payment_method === 'cash' ? 'Cash' : editingPayment.txn_id.trim(),
+          paid_by: editingPayment.paid_by.trim(),
           date: editingPayment.date,
         }
       );
@@ -635,7 +652,8 @@ export default function AdminExpenses() {
         ) : (
           <div className="space-y-2">
             {entries.map((p, idx) => (
-              <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-white p-2 rounded-xl border border-zinc-200">
+              <div key={idx} className="bg-white p-2.5 rounded-xl border border-zinc-200 space-y-2">
+                <div className="grid grid-cols-12 gap-2 items-center">
                 <div className="col-span-4 sm:col-span-3">
                   <select
                     value={p.payment_method}
@@ -720,6 +738,66 @@ export default function AdminExpenses() {
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
+                </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-[10.5px] font-bold text-zinc-500 whitespace-nowrap">
+                    Paid From Account
+                  </span>
+                  {paymentAccounts.length > 0 && !p.isNewPaidBy ? (
+                    <select
+                      value={p.paid_by}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '__new__') {
+                          setEntries((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, paid_by: '', isNewPaidBy: true } : row))
+                          );
+                        } else {
+                          setEntries((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, paid_by: val } : row))
+                          );
+                        }
+                      }}
+                      className="flex-1 h-8 px-2.5 rounded-lg border border-zinc-300 bg-white text-[11px] font-semibold"
+                    >
+                      <option value="">-- Select Account (e.g. Mamta, Krish) --</option>
+                      {paymentAccounts.map((acc) => (
+                        <option key={acc} value={acc}>
+                          {acc}
+                        </option>
+                      ))}
+                      <option value="__new__">+ Type New Name...</option>
+                    </select>
+                  ) : (
+                    <div className="flex-1 flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Type account name (e.g. Mamta, Krish)"
+                        value={p.paid_by}
+                        onChange={(e) =>
+                          setEntries((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, paid_by: e.target.value } : row))
+                          )
+                        }
+                        className="flex-1 h-8 px-2.5 rounded-lg border border-zinc-300 bg-white text-[11px]"
+                      />
+                      {paymentAccounts.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEntries((prev) =>
+                              prev.map((row, i) => (i === idx ? { ...row, isNewPaidBy: false, paid_by: '' } : row))
+                            )
+                          }
+                          className="px-2 h-8 rounded-lg border border-zinc-200 text-[10.5px] font-semibold text-zinc-600 hover:bg-zinc-100"
+                        >
+                          List
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
@@ -844,7 +922,8 @@ export default function AdminExpenses() {
         ) : (
           <div className="space-y-2">
             {entries.map((p, idx) => (
-              <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-white p-2 rounded-xl border border-zinc-200">
+              <div key={idx} className="bg-white p-2.5 rounded-xl border border-zinc-200 space-y-2">
+                <div className="grid grid-cols-12 gap-2 items-center">
                 <div className="col-span-4 sm:col-span-3">
                   <select
                     value={p.payment_method}
@@ -929,6 +1008,66 @@ export default function AdminExpenses() {
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
+                </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-[10.5px] font-bold text-zinc-500 whitespace-nowrap">
+                    Paid From Account
+                  </span>
+                  {paymentAccounts.length > 0 && !p.isNewPaidBy ? (
+                    <select
+                      value={p.paid_by}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '__new__') {
+                          setEntries((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, paid_by: '', isNewPaidBy: true } : row))
+                          );
+                        } else {
+                          setEntries((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, paid_by: val } : row))
+                          );
+                        }
+                      }}
+                      className="flex-1 h-8 px-2.5 rounded-lg border border-zinc-300 bg-white text-[11px] font-semibold"
+                    >
+                      <option value="">-- Select Account (e.g. Mamta, Krish) --</option>
+                      {paymentAccounts.map((acc) => (
+                        <option key={acc} value={acc}>
+                          {acc}
+                        </option>
+                      ))}
+                      <option value="__new__">+ Type New Name...</option>
+                    </select>
+                  ) : (
+                    <div className="flex-1 flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Type account name (e.g. Mamta, Krish)"
+                        value={p.paid_by}
+                        onChange={(e) =>
+                          setEntries((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, paid_by: e.target.value } : row))
+                          )
+                        }
+                        className="flex-1 h-8 px-2.5 rounded-lg border border-zinc-300 bg-white text-[11px]"
+                      />
+                      {paymentAccounts.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEntries((prev) =>
+                              prev.map((row, i) => (i === idx ? { ...row, isNewPaidBy: false, paid_by: '' } : row))
+                            )
+                          }
+                          className="px-2 h-8 rounded-lg border border-zinc-200 text-[10.5px] font-semibold text-zinc-600 hover:bg-zinc-100"
+                        >
+                          List
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
@@ -1050,10 +1189,11 @@ export default function AdminExpenses() {
               type="number"
               min="0"
               step="0.01"
-              placeholder="₹ Amount"
+              placeholder={newPayType === 'split' ? 'Total Bill ₹ (auto)' : '₹ Amount'}
+              title={newPayType === 'split' ? 'Total bill amount (optional — auto-sums split rows if left blank)' : 'Expense amount'}
               value={newAmount}
               onChange={(e) => setNewAmount(e.target.value)}
-              className="w-24 h-8 px-2.5 rounded-xl bg-white/80 border border-orange-200/50 text-xs font-mono font-bold text-zinc-800 placeholder:text-zinc-400 focus:outline-none focus:bg-white"
+              className="w-32 h-8 px-2.5 rounded-xl bg-white/80 border border-orange-200/50 text-xs font-mono font-bold text-zinc-800 placeholder:text-zinc-400 focus:outline-none focus:bg-white"
             />
 
             <select
@@ -1103,6 +1243,46 @@ export default function AdminExpenses() {
                       : 'bg-white/80 border-orange-200/50 text-zinc-800 focus:bg-white'
                   }`}
                 />
+
+                {paymentAccounts.length > 0 && !isNewQuickPaidBy ? (
+                  <select
+                    value={newPaidBy}
+                    onChange={(e) => {
+                      if (e.target.value === '__new__') {
+                        setNewPaidBy('');
+                        setIsNewQuickPaidBy(true);
+                      } else {
+                        setNewPaidBy(e.target.value);
+                      }
+                    }}
+                    className="h-8 px-2 rounded-xl bg-white/90 border border-orange-200/60 text-xs font-medium text-zinc-700 focus:outline-none max-w-[140px]"
+                  >
+                    <option value="">Paid From...</option>
+                    {paymentAccounts.map((acc) => (
+                      <option key={acc} value={acc}>{acc}</option>
+                    ))}
+                    <option value="__new__">+ New Name...</option>
+                  </select>
+                ) : (
+                  <div className="inline-flex items-center gap-1">
+                    <input
+                      type="text"
+                      placeholder="Paid from (e.g. Mamta)"
+                      value={newPaidBy}
+                      onChange={(e) => setNewPaidBy(e.target.value)}
+                      className="w-36 h-8 px-2.5 rounded-xl bg-white/80 border border-orange-200/50 text-xs text-zinc-800 placeholder:text-zinc-400 focus:outline-none focus:bg-white"
+                    />
+                    {paymentAccounts.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => { setIsNewQuickPaidBy(false); setNewPaidBy(''); }}
+                        className="px-1.5 h-8 rounded-lg border border-orange-200/60 bg-white text-[10px] font-semibold text-zinc-600"
+                      >
+                        List
+                      </button>
+                    )}
+                  </div>
+                )}
               </>
             )}
 
@@ -1131,7 +1311,11 @@ export default function AdminExpenses() {
           </div>
 
           {newPayType === 'split' &&
-            renderPaymentEditor(newPayments, setNewPayments, Number(newAmount || 0))}
+            renderPaymentEditor(
+              newPayments,
+              setNewPayments,
+              Number(newAmount || 0) || newPayments.reduce((s, p) => s + Number(p.amount || 0), 0)
+            )}
         </form>
 
         {/* FILTER BAR: MODE TABS + HIGHLIGHTED + DATE FILTER + AMOUNT FILTER + SEARCH */}
@@ -1304,7 +1488,8 @@ export default function AdminExpenses() {
         ) : (
           <div className="space-y-2">
             {entries.map((p, idx) => (
-              <div key={idx} className="grid grid-cols-12 gap-2 items-center bg-white p-2 rounded-xl border border-zinc-200">
+              <div key={idx} className="bg-white p-2.5 rounded-xl border border-zinc-200 space-y-2">
+                <div className="grid grid-cols-12 gap-2 items-center">
                 <div className="col-span-4 sm:col-span-3">
                   <select
                     value={p.payment_method}
@@ -1389,6 +1574,66 @@ export default function AdminExpenses() {
                   >
                     <X className="h-3.5 w-3.5" />
                   </button>
+                </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <span className="text-[10.5px] font-bold text-zinc-500 whitespace-nowrap">
+                    Paid From Account
+                  </span>
+                  {paymentAccounts.length > 0 && !p.isNewPaidBy ? (
+                    <select
+                      value={p.paid_by}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        if (val === '__new__') {
+                          setEntries((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, paid_by: '', isNewPaidBy: true } : row))
+                          );
+                        } else {
+                          setEntries((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, paid_by: val } : row))
+                          );
+                        }
+                      }}
+                      className="flex-1 h-8 px-2.5 rounded-lg border border-zinc-300 bg-white text-[11px] font-semibold"
+                    >
+                      <option value="">-- Select Account (e.g. Mamta, Krish) --</option>
+                      {paymentAccounts.map((acc) => (
+                        <option key={acc} value={acc}>
+                          {acc}
+                        </option>
+                      ))}
+                      <option value="__new__">+ Type New Name...</option>
+                    </select>
+                  ) : (
+                    <div className="flex-1 flex items-center gap-1.5">
+                      <input
+                        type="text"
+                        placeholder="Type account name (e.g. Mamta, Krish)"
+                        value={p.paid_by}
+                        onChange={(e) =>
+                          setEntries((prev) =>
+                            prev.map((row, i) => (i === idx ? { ...row, paid_by: e.target.value } : row))
+                          )
+                        }
+                        className="flex-1 h-8 px-2.5 rounded-lg border border-zinc-300 bg-white text-[11px]"
+                      />
+                      {paymentAccounts.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setEntries((prev) =>
+                              prev.map((row, i) => (i === idx ? { ...row, isNewPaidBy: false, paid_by: '' } : row))
+                            )
+                          }
+                          className="px-2 h-8 rounded-lg border border-zinc-200 text-[10.5px] font-semibold text-zinc-600 hover:bg-zinc-100"
+                        >
+                          List
+                        </button>
+                      )}
+                    </div>
+                  )}
                 </div>
               </div>
             ))}
@@ -1609,6 +1854,7 @@ export default function AdminExpenses() {
                                                         payment_method: p.payment_method || 'upi',
                                                         amount: String(p.amount || ''),
                                                         txn_id: p.payment_method === 'cash' ? 'Cash' : (p.txn_id || ''),
+                                                        paid_by: p.paid_by || '',
                                                         date: p.date ? new Date(p.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
                                                       });
                                                     }
@@ -1621,6 +1867,11 @@ export default function AdminExpenses() {
                                                     <span className="text-zinc-800 font-semibold">
                                                       {p.payment_method === 'cash' ? 'Cash' : p.txn_id || 'No Txn ID'}
                                                     </span>
+                                                    {p.paid_by && (
+                                                      <span className="ml-1 text-orange-700 font-sans font-semibold">
+                                                        · From: {p.paid_by}
+                                                      </span>
+                                                    )}
                                                   </span>
                                                   <Pencil className="h-2.5 w-2.5 text-zinc-400 group-hover:text-amber-700" />
                                                 </div>
@@ -1884,6 +2135,22 @@ export default function AdminExpenses() {
                                 />
                               </div>
                             </div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-[10.5px] font-bold text-zinc-500 whitespace-nowrap">Paid From:</span>
+                              <input
+                                type="text"
+                                list="expense-paid-by-list"
+                                placeholder="Account name (e.g. Mamta, Krish)"
+                                value={editingPayment.paid_by}
+                                onChange={(e) => setEditingPayment({ ...editingPayment, paid_by: e.target.value })}
+                                className="flex-1 h-8 px-2.5 rounded-lg border border-zinc-300 bg-white text-[11px]"
+                              />
+                              <datalist id="expense-paid-by-list">
+                                {paymentAccounts.map((acc) => (
+                                  <option key={acc} value={acc} />
+                                ))}
+                              </datalist>
+                            </div>
                             <div className="flex justify-end gap-1.5">
                               <button
                                 type="button"
@@ -1916,6 +2183,11 @@ export default function AdminExpenses() {
                               <span className="text-zinc-700">
                                 {p.payment_method === 'cash' ? 'Cash' : `Txn: ${p.txn_id || '—'}`}
                               </span>
+                              {p.paid_by && (
+                                <span className="px-1.5 py-0.5 rounded bg-orange-50 text-orange-800 border border-orange-200 text-[10px] font-sans font-bold">
+                                  From: {p.paid_by}
+                                </span>
+                              )}
                             </div>
                             <p className="text-[10px] text-zinc-500">
                               {p.date ? new Date(p.date).toLocaleDateString('en-IN') : ''} · Added by: {p.added_by || 'Admin'}
@@ -1931,6 +2203,7 @@ export default function AdminExpenses() {
                                     payment_method: p.payment_method || 'upi',
                                     amount: String(p.amount || ''),
                                     txn_id: p.payment_method === 'cash' ? 'Cash' : (p.txn_id || ''),
+                                    paid_by: p.paid_by || '',
                                     date: p.date ? new Date(p.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
                                   })
                                 }
