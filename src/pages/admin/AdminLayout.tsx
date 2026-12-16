@@ -10,7 +10,7 @@ import { getBusiness, switchBusiness } from '@/lib/business';
 const NAV = [
   { to: '/dashboard',            label: 'Dashboard',  icon: LayoutDashboard, permission: 'dashboard:view', end: true },
   { to: '/dashboard/orders',     label: 'Orders',     icon: ShoppingCart, permission: 'orders:view' },
-  { to: '/dashboard/invoices',   label: 'Invoices & Tax', icon: FileText, permission: 'orders:view' },
+  { to: '/dashboard/invoices',   label: 'Invoices & Tax', icon: FileText, permission: 'invoices:view' },
   { to: '/dashboard/delivery-challans', label: 'Delivery Challans', icon: Truck, permission: 'challans:view' },
   { to: '/dashboard/vendors',    label: 'Vendors',    icon: Building2, permission: 'vendors:view' },
   { to: '/dashboard/raw-materials', label: 'Raw Materials', icon: Layers, permission: 'raw_materials:view' },

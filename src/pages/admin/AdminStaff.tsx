@@ -437,6 +437,9 @@ export default function AdminStaff() {
             <option value="manager">Manager</option>
             <option value="executive">Executive</option>
             <option value="backend">Backend / Operations</option>
+            <option value="ca">CA / Accountant</option>
+            <option value="custom">Custom Role</option>
+            <option value="backend">Backend / Operations</option>
             <option value="support">Customer Support</option>
             <option value="custom">Custom Role</option>
           </select>
@@ -743,6 +746,7 @@ export default function AdminStaff() {
                         <option value="manager">👔 Manager (Operations & Store)</option>
                         <option value="backend">🔧 Backend / Fulfillment</option>
                         <option value="support">🎧 Support Specialist</option>
+                        <option value="ca">📊 CA / Accountant (Invoices &amp; Tax Only)</option>
                         <option value="super_admin">🛡️ Super Admin (Full Control)</option>
                         <option value="custom">⚙️ Custom Role</option>
                       </select>

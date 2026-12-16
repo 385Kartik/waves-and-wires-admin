@@ -16,9 +16,11 @@ export const ALL_PERMISSIONS: PermissionItem[] = [
   // ── Dashboard ──
   { id: 'dashboard:view', label: 'View Dashboard & KPIs', group: 'Dashboard', description: 'Access main dashboard overview, revenue metrics, and analytics charts' },
 
-  // ── Orders ──
+  // ── Orders & Billing ──
   { id: 'orders:view', label: 'View Orders', group: 'Orders', description: 'View customer orders list, order details, addresses, and payment information' },
   { id: 'orders:edit', label: 'Manage & Update Orders', group: 'Orders', description: 'Update order statuses, sync with Shiprocket courier, and verify PhonePe payments' },
+  { id: 'invoices:view', label: 'View Invoices, Proforma & Credit Notes', group: 'Invoices & Tax', description: 'View and print Tax Invoices, Proforma Invoices, Credit Notes, and export GST data (ideal for CA)' },
+  { id: 'invoices:edit', label: 'Generate & Manage Invoices', group: 'Invoices & Tax', description: 'Generate new invoices and credit notes from orders' },
   { id: 'challans:view', label: 'View Delivery Challans', group: 'Orders', description: 'View and print GST delivery challans' },
   { id: 'challans:edit', label: 'Create & Edit Delivery Challans', group: 'Orders', description: 'Create, update, attach files, and delete delivery challans' },
   { id: 'vendors:view', label: 'View Vendors & Suppliers', group: 'Orders', description: 'View vendor profiles, GSTIN, addresses, and bank account details' },
@@ -105,7 +107,7 @@ export const ROLE_PRESETS: Record<string, { label: string; badge: string; descri
     description: 'Full operational control over orders, leads, products, inventory, coupons, and customer inquiries',
     permissions: [
       'dashboard:view',
-      'orders:view', 'orders:edit', 'challans:view', 'challans:edit', 'vendors:view', 'vendors:edit', 'raw_materials:view', 'raw_materials:edit', 'expenses:view', 'expenses:edit',
+      'orders:view', 'orders:edit', 'invoices:view', 'invoices:edit', 'challans:view', 'challans:edit', 'vendors:view', 'vendors:edit', 'raw_materials:view', 'raw_materials:edit', 'expenses:view', 'expenses:edit',
       'crm:view', 'crm:edit', 'crm:assign', 'crm:round_robin',
       'products:view', 'products:edit',
       'categories:view', 'categories:edit',
@@ -136,7 +138,7 @@ export const ROLE_PRESETS: Record<string, { label: string; badge: string; descri
     badge: '🔧 Operations',
     description: 'Handles order processing, packing, Shiprocket tracking, inventory management, and refunds',
     permissions: [
-      'orders:view', 'orders:edit', 'challans:view', 'challans:edit', 'vendors:view', 'vendors:edit', 'raw_materials:view', 'raw_materials:edit', 'expenses:view', 'expenses:edit',
+      'orders:view', 'orders:edit', 'invoices:view', 'invoices:edit', 'challans:view', 'challans:edit', 'vendors:view', 'vendors:edit', 'raw_materials:view', 'raw_materials:edit', 'expenses:view', 'expenses:edit',
       'inventory:view', 'inventory:edit',
       'products:view',
       'categories:view',
@@ -154,6 +156,12 @@ export const ROLE_PRESETS: Record<string, { label: string; badge: string; descri
       'customers:view',
       'refunds:view',
     ],
+  },
+  ca: {
+    label: 'CA / Accountant',
+    badge: '📊 CA / Accountant',
+    description: 'Read-only access to Invoices & Tax (Tax Invoices, Proforma Invoices, Credit Notes & GST Export)',
+    permissions: ['invoices:view'],
   },
   custom: {
     label: 'Custom Role',
