@@ -181,6 +181,13 @@ export default function AdminExpenses() {
   const [payModalExp, setPayModalExp] = useState<ExpenseItem | null>(null);
   const [payModalEntries, setPayModalEntries] = useState<PaymentEntry[]>([emptyPaymentRow()]);
   const [paySaving, setPaySaving] = useState(false);
+  const [editingPayment, setEditingPayment] = useState<{
+    paymentId: string;
+    payment_method: string;
+    amount: string;
+    txn_id: string;
+    date: string;
+  } | null>(null);
 
   // Category modal state (add / edit)
   const [catModal, setCatModal] = useState<{ mode: 'add' | 'edit'; cat?: ExpenseCategory } | null>(null);
@@ -428,6 +435,35 @@ export default function AdminExpenses() {
       fetchExpenses();
     } catch (err: any) {
       toast.error(err.message || 'Failed to remove payment');
+    }
+  };
+
+  const handleUpdatePaymentEntry = async () => {
+    if (!payModalExp || !editingPayment) return;
+    const amt = Number(editingPayment.amount);
+    if (!amt || amt <= 0) {
+      toast.error('Amount must be > 0');
+      return;
+    }
+    try {
+      setPaySaving(true);
+      const res: any = await apiClient.put(
+        `/expenses/${payModalExp._id}/payments/${editingPayment.paymentId}`,
+        {
+          payment_method: editingPayment.payment_method,
+          amount: amt,
+          txn_id: editingPayment.payment_method === 'cash' ? 'Cash' : editingPayment.txn_id.trim(),
+          date: editingPayment.date,
+        }
+      );
+      toast.success('Payment updated');
+      setEditingPayment(null);
+      if (res?.data) setPayModalExp(res.data);
+      fetchExpenses();
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to update payment');
+    } finally {
+      setPaySaving(false);
     }
   };
 
@@ -1564,12 +1600,29 @@ export default function AdminExpenses() {
                                               {exp.payments!.map((p, i) => (
                                                 <div
                                                   key={p._id || i}
-                                                  className="text-[10px] font-mono text-zinc-600 bg-zinc-50 border border-zinc-200/70 rounded px-1.5 py-0.5 whitespace-nowrap"
+                                                  onClick={() => {
+                                                    setPayModalExp(exp);
+                                                    setPayModalEntries([emptyPaymentRow()]);
+                                                    if (p._id) {
+                                                      setEditingPayment({
+                                                        paymentId: p._id,
+                                                        payment_method: p.payment_method || 'upi',
+                                                        amount: String(p.amount || ''),
+                                                        txn_id: p.payment_method === 'cash' ? 'Cash' : (p.txn_id || ''),
+                                                        date: p.date ? new Date(p.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+                                                      });
+                                                    }
+                                                  }}
+                                                  title="Click to edit Txn ID / Payment"
+                                                  className="group cursor-pointer text-[10px] font-mono text-zinc-600 bg-zinc-50 hover:bg-amber-50/70 border border-zinc-200/70 hover:border-amber-300 rounded px-1.5 py-0.5 whitespace-nowrap inline-flex items-center gap-1.5"
                                                 >
-                                                  {formatINR(Number(p.amount))} · {modeLabel(p.payment_method)} ·{' '}
-                                                  <span className="text-zinc-800 font-semibold">
-                                                    {p.payment_method === 'cash' ? 'Cash' : p.txn_id || 'No Txn ID'}
+                                                  <span>
+                                                    {formatINR(Number(p.amount))} · {modeLabel(p.payment_method)} ·{' '}
+                                                    <span className="text-zinc-800 font-semibold">
+                                                      {p.payment_method === 'cash' ? 'Cash' : p.txn_id || 'No Txn ID'}
+                                                    </span>
                                                   </span>
+                                                  <Pencil className="h-2.5 w-2.5 text-zinc-400 group-hover:text-amber-700" />
                                                 </div>
                                               ))}
                                             </div>
@@ -1637,13 +1690,46 @@ export default function AdminExpenses() {
 
                                 {/* DATE */}
                                 <td className="py-2.5 px-3 font-mono text-[11px] text-zinc-600 whitespace-nowrap">
-                                  {exp.date
-                                    ? new Date(exp.date).toLocaleDateString('en-IN', {
-                                        day: '2-digit',
-                                        month: 'short',
-                                        year: 'numeric',
-                                      })
-                                    : '—'}
+                                  {editingCell?.id === exp._id && editingCell.field === 'date' ? (
+                                    <input
+                                      autoFocus
+                                      type="date"
+                                      value={editingCell.value}
+                                      onChange={(e) => setEditingCell({ ...editingCell, value: e.target.value })}
+                                      onKeyDown={(e) => {
+                                        if (e.key === 'Enter') handleInlineSave();
+                                        if (e.key === 'Escape') setEditingCell(null);
+                                      }}
+                                      onBlur={handleInlineSave}
+                                      className="h-7 px-1.5 rounded border border-orange-400 text-[11px] font-mono focus:outline-none"
+                                    />
+                                  ) : (
+                                    <div className="flex items-center gap-1.5 group">
+                                      <span>
+                                        {exp.date
+                                          ? new Date(exp.date).toLocaleDateString('en-IN', {
+                                              day: '2-digit',
+                                              month: 'short',
+                                              year: 'numeric',
+                                            })
+                                          : '—'}
+                                      </span>
+                                      <button
+                                        type="button"
+                                        onClick={() =>
+                                          setEditingCell({
+                                            id: exp._id,
+                                            field: 'date',
+                                            value: exp.date ? new Date(exp.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+                                          })
+                                        }
+                                        className="opacity-0 group-hover:opacity-100 text-zinc-400 hover:text-zinc-700"
+                                        title="Edit date"
+                                      >
+                                        <Pencil className="h-3 w-3" />
+                                      </button>
+                                    </div>
+                                  )}
                                 </td>
 
                                 {/* ADDED BY */}
@@ -1741,34 +1827,131 @@ export default function AdminExpenses() {
                 <div className="space-y-2">
                   <p className="font-bold text-zinc-700">Recorded Payments ({payModalExp.payments.length})</p>
                   <div className="space-y-1.5">
-                    {payModalExp.payments.map((p, i) => (
-                      <div key={p._id || i} className="flex items-center justify-between bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2">
-                        <div className="space-y-0.5">
-                          <div className="flex items-center gap-2 font-mono">
-                            <span className="font-black text-emerald-700">{formatINR(Number(p.amount))}</span>
-                            <span className="px-1.5 py-0.5 rounded bg-white border border-zinc-200 text-[10px] font-bold">
-                              {modeLabel(p.payment_method)}
-                            </span>
-                            <span className="text-zinc-700">
-                              {p.payment_method === 'cash' ? 'Cash' : `Txn: ${p.txn_id || '—'}`}
-                            </span>
+                    {payModalExp.payments.map((p, i) => {
+                      const isEditingThis = Boolean(p._id && editingPayment?.paymentId === p._id);
+                      if (isEditingThis && editingPayment) {
+                        return (
+                          <div key={p._id || i} className="bg-amber-50/70 border border-amber-300 rounded-xl p-2.5 space-y-2">
+                            <div className="grid grid-cols-12 gap-2 items-center">
+                              <div className="col-span-4 sm:col-span-3">
+                                <select
+                                  value={editingPayment.payment_method}
+                                  onChange={(e) => {
+                                    const m = e.target.value;
+                                    setEditingPayment({
+                                      ...editingPayment,
+                                      payment_method: m,
+                                      txn_id: m === 'cash' ? 'Cash' : editingPayment.txn_id === 'Cash' ? '' : editingPayment.txn_id,
+                                    });
+                                  }}
+                                  className="w-full h-8 px-2 rounded-lg border border-zinc-300 bg-white text-[11px] font-semibold"
+                                >
+                                  {PAYMENT_MODES.map((m) => (
+                                    <option key={m.value} value={m.value}>{m.label}</option>
+                                  ))}
+                                </select>
+                              </div>
+                              <div className="col-span-4 sm:col-span-3">
+                                <input
+                                  type="number"
+                                  min="0"
+                                  step="0.01"
+                                  value={editingPayment.amount}
+                                  onChange={(e) => setEditingPayment({ ...editingPayment, amount: e.target.value })}
+                                  className="w-full h-8 px-2 rounded-lg border border-zinc-300 bg-white font-mono text-[11px]"
+                                />
+                              </div>
+                              <div className="col-span-4 sm:col-span-3">
+                                <input
+                                  type="text"
+                                  readOnly={editingPayment.payment_method === 'cash'}
+                                  placeholder={editingPayment.payment_method === 'cash' ? 'Cash' : 'Txn ID / UTR'}
+                                  value={editingPayment.payment_method === 'cash' ? 'Cash' : editingPayment.txn_id}
+                                  onChange={(e) => setEditingPayment({ ...editingPayment, txn_id: e.target.value })}
+                                  className={`w-full h-8 px-2 rounded-lg border font-mono text-[11px] ${
+                                    editingPayment.payment_method === 'cash'
+                                      ? 'border-zinc-200 bg-zinc-100 text-zinc-600 font-bold'
+                                      : 'border-zinc-300 bg-white'
+                                  }`}
+                                />
+                              </div>
+                              <div className="col-span-12 sm:col-span-3">
+                                <input
+                                  type="date"
+                                  value={editingPayment.date}
+                                  onChange={(e) => setEditingPayment({ ...editingPayment, date: e.target.value })}
+                                  className="w-full h-8 px-1.5 rounded-lg border border-zinc-300 bg-white text-[10.5px]"
+                                />
+                              </div>
+                            </div>
+                            <div className="flex justify-end gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => setEditingPayment(null)}
+                                className="px-2.5 py-1 rounded-lg border border-zinc-200 bg-white text-[11px] font-semibold text-zinc-600"
+                              >
+                                Cancel
+                              </button>
+                              <button
+                                type="button"
+                                disabled={paySaving}
+                                onClick={handleUpdatePaymentEntry}
+                                className="px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold"
+                              >
+                                {paySaving ? 'Saving...' : 'Update Payment'}
+                              </button>
+                            </div>
                           </div>
-                          <p className="text-[10px] text-zinc-500">
-                            {p.date ? new Date(p.date).toLocaleDateString('en-IN') : ''} · Added by: {p.added_by || 'Admin'}
-                          </p>
+                        );
+                      }
+
+                      return (
+                        <div key={p._id || i} className="flex items-center justify-between bg-zinc-50 border border-zinc-200 rounded-xl px-3 py-2">
+                          <div className="space-y-0.5">
+                            <div className="flex items-center gap-2 font-mono">
+                              <span className="font-black text-emerald-700">{formatINR(Number(p.amount))}</span>
+                              <span className="px-1.5 py-0.5 rounded bg-white border border-zinc-200 text-[10px] font-bold">
+                                {modeLabel(p.payment_method)}
+                              </span>
+                              <span className="text-zinc-700">
+                                {p.payment_method === 'cash' ? 'Cash' : `Txn: ${p.txn_id || '—'}`}
+                              </span>
+                            </div>
+                            <p className="text-[10px] text-zinc-500">
+                              {p.date ? new Date(p.date).toLocaleDateString('en-IN') : ''} · Added by: {p.added_by || 'Admin'}
+                            </p>
+                          </div>
+                          {p._id && (
+                            <div className="flex items-center gap-1">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  setEditingPayment({
+                                    paymentId: p._id!,
+                                    payment_method: p.payment_method || 'upi',
+                                    amount: String(p.amount || ''),
+                                    txn_id: p.payment_method === 'cash' ? 'Cash' : (p.txn_id || ''),
+                                    date: p.date ? new Date(p.date).toISOString().split('T')[0] : new Date().toISOString().split('T')[0],
+                                  })
+                                }
+                                className="p-1.5 rounded-lg text-zinc-400 hover:bg-amber-50 hover:text-amber-700"
+                                title="Edit payment / Txn ID"
+                              >
+                                <Pencil className="h-3.5 w-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => handleDeletePaymentEntry(payModalExp._id, p._id!)}
+                                className="p-1.5 rounded-lg text-zinc-400 hover:bg-red-50 hover:text-red-600"
+                                title="Delete payment entry"
+                              >
+                                <Trash2 className="h-3.5 w-3.5" />
+                              </button>
+                            </div>
+                          )}
                         </div>
-                        {p._id && (
-                          <button
-                            type="button"
-                            onClick={() => handleDeletePaymentEntry(payModalExp._id, p._id!)}
-                            className="p-1.5 rounded-lg text-zinc-400 hover:bg-red-50 hover:text-red-600"
-                            title="Delete payment entry"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        )}
-                      </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               )}
