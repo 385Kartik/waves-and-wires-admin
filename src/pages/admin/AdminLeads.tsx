@@ -525,7 +525,17 @@ export default function AdminLeads() {
                             {(lead.name || 'C').charAt(0).toUpperCase()}
                           </div>
                           <div className="min-w-0">
-                            <p className="font-bold text-zinc-900 text-xs truncate">{lead.name}</p>
+                            <p className="font-bold text-zinc-900 text-xs truncate">
+                              {lead.name}
+                              {lead.metadata?.returning_customer && (
+                                <span
+                                  title={`Returning customer. Last enquiry ${lead.metadata.previous_lead_at ? new Date(lead.metadata.previous_lead_at).toLocaleDateString('en-IN') : ''}${lead.metadata.previous_status ? ` (${String(lead.metadata.previous_status).replace('_', ' ')})` : ''}`}
+                                  className="ml-1.5 align-middle inline-flex items-center rounded-full bg-violet-100 text-violet-700 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide"
+                                >
+                                  Returning
+                                </span>
+                              )}
+                            </p>
                             <p className="text-[11px] text-zinc-400 truncate">
                               {lead.email && !lead.email.endsWith('@ww.internal') ? lead.email : 'No email'}
                             </p>
